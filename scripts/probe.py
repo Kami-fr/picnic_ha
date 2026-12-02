@@ -696,6 +696,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Run one command and turn failures into exit codes."""
 
+    # Windows writes redirected output in its ANSI code page, which loses accents.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
     probe = Probe()
     print(f"Picnic {probe.country.upper()} - {args.command}")

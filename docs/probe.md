@@ -61,6 +61,26 @@ One request at a time, at least 1.5 s apart. A `429` stops the run and prints
 Exit codes: `0` done, `1` a request failed, `2` usage or missing credentials,
 `3` rate limited, `4` login needed.
 
+## What France answers (2026-12-02)
+
+First run on a French account with two-factor authentication, no delivery yet.
+
+| Call | Answer |
+| --- | --- |
+| `login` | 200, JSON with `second_factor_authentication_required: true`, a token in `x-picnic-auth` |
+| `2fa/generate` (SMS) | 204, empty; the SMS arrives |
+| `2fa/verify` | 204, empty, a new token in `x-picnic-auth` |
+| `user` | 200, JSON; keys `address`, `completed_deliveries`, `customer_type`, `feature_toggles`, `household_details`… |
+| `cart` | 200, JSON (`type: ORDER`): `items` (lines of `ORDER_ARTICLE`), `total_count`, `total_price` and `checkout_total_price` in cents (after discounts), `total_savings`, `delivery_slots`, `selected_slot`, `basket_sections`, `state_token` |
+| slots in the cart | 44 slots over two weeks: `slot_id`, `window_start`, `window_end`, `cut_off_time` (ISO 8601 with offset), `is_available`, `minimum_order_value` (cents) |
+| `/cart/delivery_slots` | 200, JSON: still answers |
+| `deliveries/summary` | 200, `[]` with or without `CURRENT`: the account has no delivery yet, history still to check |
+| `search` | 200, JSON PML tree (not React Server Components), about 1.2 MB for « lait »; 97 `SELLING_UNIT_TILE` with `id`, `name`, `display_price`, `unit_quantity` |
+| `article` | 200, JSON PML; texts carry colour codes `#(#333333)…#(#333333)` |
+| `purchases` | 200, JSON PML but no product: aisles (`HOUSEHOLD`, `PETS`…) load later through `SUSPENSE` nodes; to dig once the account has orders |
+
+Not checked yet: barcode lookup, cart add and remove, choosing a slot, delivery detail.
+
 ## Endpoints
 
 Taken from the two maintained libraries,
