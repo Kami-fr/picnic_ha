@@ -55,7 +55,8 @@ orders): they never leave `_exchanges/`. Test fixtures will be anonymised copies
 
 ## Manners
 
-One request at a time, at least 1.5 s apart. A `429` stops the run and prints
+One request at a time, at least 1.5 s apart, also between two runs (the time of
+the last request is kept in the state file). A `429` stops the run and prints
 `Retry-After`; nothing is retried automatically.
 
 Exit codes: `0` done, `1` a request failed, `2` usage or missing credentials,
@@ -79,7 +80,15 @@ First run on a French account with two-factor authentication, no delivery yet.
 | `article` | 200, JSON PML; texts carry colour codes `#(#333333)…#(#333333)` |
 | `purchases` | 200, JSON PML but no product: aisles (`HOUSEHOLD`, `PETS`…) load later through `SUSPENSE` nodes; to dig once the account has orders |
 
-Not checked yet: barcode lookup, cart add and remove, choosing a slot, delivery detail.
+Writing calls, checked the same evening; the cart and its slot were left as they were:
+
+| Call | Answer |
+| --- | --- |
+| `cart-add`, `cart-remove` | 200, the whole cart in the same shape as `GET /cart`; `total_count` and `total_price` follow |
+| `slot-set` | 200, the whole cart with the new `selected_slot`; choosing the previous slot again works the same way |
+| `gtin` | `picnic.app/fr/qr/gtin/<gtin>` answers 301 to `gtin-resolver-prod.fr.picnicinternational.com`, which answers 302 to `picnic.app/link/store/storefront/product-detail;id=<product id>`; no login needed |
+
+Not checked yet: delivery detail and history (the account has no delivery yet), the aisles of the purchases page.
 
 ## Endpoints
 

@@ -157,7 +157,6 @@ class Probe:
             self.state["device_id"] = secrets.token_hex(8).upper()
             self.save_state()
         self.output = OUTPUT_DIR / datetime.now().strftime("%Y-%m-%d")
-        self._last_request = 0.0
         self._no_redirect = request.build_opener(_NoRedirect)
 
     # State
@@ -184,10 +183,14 @@ class Probe:
     # Requests
 
     def _throttle(self) -> None:
-        wait = MIN_INTERVAL - (time.monotonic() - self._last_request)
+        # The last request time is kept in the state file, so that the gap also
+        # holds between two runs of the script.
+        last = self.state.get("last_request_at", 0.0)
+        wait = MIN_INTERVAL - (time.time() - last)
         if wait > 0:
-            time.sleep(wait)
-        self._last_request = time.monotonic()
+            time.sleep(min(wait, MIN_INTERVAL))
+        self.state["last_request_at"] = time.time()
+        self.save_state()
 
     def call(
         self,
