@@ -1,0 +1,86 @@
+# Probing the Picnic API
+
+`scripts/probe.py` checks the Picnic API on a real account, outside Home
+Assistant, before any integration code relies on it. It uses the standard
+library only.
+
+## Credentials
+
+Set `PICNIC_USERNAME`, `PICNIC_PASSWORD` and `PICNIC_COUNTRY` (default `FR`) in
+the environment, or write them as `KEY=value` lines in
+`_exchanges/credentials/picnic.env`. The environment wins. The `_exchanges/`
+folder must stay out of git: check with
+`git check-ignore -v _exchanges/credentials/picnic.env` before filling it.
+
+The auth token and a random device id are kept in
+`_exchanges/credentials/picnic_state.json`.
+
+## Logging in
+
+```sh
+python scripts/probe.py login            # sends a code by SMS (--channel EMAIL)
+python scripts/probe.py verify 123456    # completes the login
+```
+
+## Reading
+
+```sh
+python scripts/probe.py read-all --term lait [--gtin 3017620422003]
+```
+
+`read-all` changes nothing in the account: user, cart, slots, deliveries (all,
+current, then the newest in detail), a search and the product page of its first
+result, the purchases page, and a barcode if one is given.
+
+Single calls: `user`, `search TERM`, `article ID`, `gtin GTIN`, `cart`, `slots`,
+`deliveries [CURRENT|COMPLETED|CANCELLED]`, `delivery ID`, `purchases`.
+
+## Writing (changes the real cart)
+
+```sh
+python scripts/probe.py cart-add s1001234 1
+python scripts/probe.py cart-remove s1001234 1
+python scripts/probe.py slot-set SLOT_ID
+```
+
+Add then remove the same product to leave the cart as it was. Checkout and
+payment endpoints are deliberately absent.
+
+## Output
+
+Every answer is saved, untouched, as
+`_exchanges/probe/<date>/<time>-<name>.json`: request, status, headers (without
+the token or cookies) and body. These files hold personal data (address,
+orders): they never leave `_exchanges/`. Test fixtures will be anonymised copies.
+
+## Manners
+
+One request at a time, at least 1.5 s apart. A `429` stops the run and prints
+`Retry-After`; nothing is retried automatically.
+
+Exit codes: `0` done, `1` a request failed, `2` usage or missing credentials,
+`3` rate limited, `4` login needed.
+
+## Endpoints
+
+Taken from the two maintained libraries,
+[python-picnic-api2](https://github.com/codesalatdev/python-picnic-api) and
+[picnic-api](https://github.com/MRVDH/picnic-api).
+Base: `https://storefront-prod.<country>.picnicinternational.com/api/15`.
+
+| Command | Request | Notes |
+| --- | --- | --- |
+| `login` | `POST /user/login` | `{key, secret: md5(password), client_id: 30100}`; token in the `x-picnic-auth` answer header |
+| | `POST /user/2fa/generate` | `{channel: "SMS" \| "EMAIL"}` |
+| `verify` | `POST /user/2fa/verify` | `{otp}`; 204, a new token in the header |
+| `user` | `GET /user` | |
+| `search` | `GET /pages/search-page-results?search_term=` | a page tree (PML) or React Server Components text |
+| `article` | `GET /pages/product-details-page-root?id=` | same |
+| `gtin` | `GET https://picnic.app/<country>/qr/gtin/<gtin>` | redirects until a `;id=` names the product |
+| `cart` | `GET /cart` | also carries `delivery_slots` and `selected_slot` |
+| `cart-add`, `cart-remove` | `POST /cart/add_product`, `/cart/remove_product` | `{product_id, count}`; answers with the cart |
+| `slots` | `GET /cart`, `GET /cart/delivery_slots` | the second one is older |
+| `slot-set` | `POST /cart/set_delivery_slot` | `{slot_id}`; answers with the cart |
+| `deliveries` | `POST /deliveries/summary` | body: a list of statuses, `[]` for all |
+| `delivery` | `GET /deliveries/<id>` | |
+| `purchases` | `GET /pages/purchases-page-root` | the app's purchases page |

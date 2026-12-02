@@ -1,0 +1,24 @@
+# Python
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Home Assistant dev instance
+config/
+
+# Local tooling
+#
+# The one workstation's own settings, holding the commands it was told to allow
+# with its absolute paths in them. A .claude/settings.json meant for everybody
+# would still be versioned.
+.claude/settings.local.json
+
+# Credentials, tokens and raw API answers never belong here: the probe writes
+# them outside the tracked tree, and nothing in the repository holds an account.
+*.env
