@@ -25,8 +25,13 @@ export function selectedItems(items: Item[]): Item[] {
   return items.filter((item) => item.selected);
 }
 
+/** Ticked, and in stock as far as is known: what goes in the cart. */
+export function buyableItems(items: Item[]): Item[] {
+  return selectedItems(items).filter((item) => !item.out_of_stock);
+}
+
 export function listTotal(items: Item[]): number {
-  return selectedItems(items).reduce((total, item) => {
+  return buyableItems(items).reduce((total, item) => {
     const { product, quantity } = taken(item);
 
     return total + (priceOf(product, quantity) ?? 0);

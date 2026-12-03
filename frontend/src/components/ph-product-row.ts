@@ -5,7 +5,7 @@ import { customElement, property } from "lit/decorators.js";
 import type { Context } from "../context";
 import { sharedStyles } from "../styles";
 import type { Product } from "../types";
-import { details, icon, photo, promotionChip } from "./parts";
+import { details, icon, newChip, photo, promotionChip, stockChip } from "./parts";
 
 /** A product of the catalogue: the star keeps it, the plus puts it in the cart. */
 @customElement("ph-product-row")
@@ -39,6 +39,7 @@ export class PhProductRow extends LitElement {
         <div class="grow">
           <div class="name two">${product.name}</div>
           ${details(product, format)} ${promotionChip(product, format)}
+          ${newChip(product, localize)} ${stockChip(product, localize)}
         </div>
         <button
           class="round star ${listed ? "on" : ""}"
@@ -52,7 +53,7 @@ export class PhProductRow extends LitElement {
         <button
           class="round"
           aria-label="${localize("add_to_cart")} : ${product.name}"
-          ?disabled=${busy.has(product.id)}
+          ?disabled=${busy.has(product.id) || product.available === false}
           @click=${this.addToCart}
         >
           ${icon(mdiPlus, 22)}

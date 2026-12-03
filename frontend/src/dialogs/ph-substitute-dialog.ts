@@ -1,0 +1,187 @@
+import { mdiMagnify, mdiPlus } from "@mdi/js";
+import { LitElement, css, html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
+
+import { details, icon, photo, promotionChip, stockChip } from "../components/parts";
+import "../components/ph-dialog";
+import type { Context } from "../context";
+import { fieldStyles, sharedStyles } from "../styles";
+import type { Item, Product } from "../types";
+
+/**
+ * Choose a substitute: the same family first, the whole catalogue by searching.
+ *
+ * With `take`, the product is missing now: what is chosen is bought this time too.
+ */
+@customElement("ph-substitute-dialog")
+export class PhSubstituteDialog extends LitElement {
+  @property({ attribute: false }) public ctx!: Context;
+
+  @property({ attribute: false }) public item!: Item;
+
+  @property({ type: Boolean }) public take = false;
+
+  @state() private family?: Product[];
+
+  @state() private found?: Product[];
+
+  public static styles = [
+    sharedStyles,
+    fieldStyles,
+    css`
+      form {
+        display: flex;
+        padding: 12px 0 0;
+      }
+
+      .section {
+        margin-left: 0;
+      }
+
+      .row {
+        min-height: 76px;
+        padding: 8px 0;
+        border-top: 1px solid var(--ph-divider);
+      }
+    `,
+  ];
+
+  protected firstUpdated(): void {
+    void this.ctx.run("candidates", async () => {
+      this.family = await this.ctx.api.candidates(this.item.product_id);
+    });
+  }
+
+  protected render() {
+    const { localize } = this.ctx;
+
+    return html`
+      <ph-dialog
+        .heading=${localize("substitute_for", { name: this.item.name })}
+        .closeLabel=${localize("close")}
+      >
+        <form role="search" @submit=${this.submit}>
+          <div class="field">
+            ${icon(mdiMagnify, 20)}
+            <input
+              type="search"
+              name="term"
+              enterkeyhint="search"
+              autocomplete="off"
+              maxlength="100"
+              placeholder=${localize("substitute_search")}
+              aria-label=${localize("search")}
+            />
+          </div>
+        </form>
+        ${this.renderProducts()}
+      </ph-dialog>
+    `;
+  }
+
+  private renderProducts() {
+    const { busy, localize } = this.ctx;
+    const products = this.found ?? this.family;
+
+    if (busy.has("substitutes") || busy.has("candidates")) {
+      return html`<div class="empty">${localize("loading")}</div>`;
+    }
+
+    const known = new Set([
+      this.item.product_id,
+      ...this.item.substitutes.map((product) => product.id),
+    ]);
+    const shown = (products ?? []).filter((product) => !known.has(product.id));
+
+    if (shown.length === 0) {
+      return html`<div class="empty">
+        ${localize(this.found ? "search_nothing" : "substitute_none")}
+      </div>`;
+    }
+
+    return html`
+      ${this.found ? nothing : html`<div class="section">${localize("same_family")}</div>`}
+      ${repeat(
+        shown,
+        (product) => product.id,
+        (product) => this.renderProduct(product),
+      )}
+    `;
+  }
+
+  private renderProduct(product: Product) {
+    const { busy, format, localize } = this.ctx;
+
+    return html`
+      <div class="row">
+        ${photo(product.image_url)}
+        <div class="grow">
+          <div class="name two">${product.name}</div>
+          ${details(product, format)} ${promotionChip(product, format)}
+          ${stockChip(product, localize)}
+        </div>
+        <button
+          class="round"
+          aria-label="${localize("substitute_add")} : ${product.name}"
+          ?disabled=${busy.has("substitute") || (this.take && product.available === false)}
+          @click=${() => this.choose(product)}
+        >
+          ${icon(mdiPlus, 22)}
+        </button>
+      </div>
+    `;
+  }
+
+  private async choose(product: Product) {
+    const { api, close, open, run } = this.ctx;
+    const id = this.item.product_id;
+    const done = await run("substitute", async () => {
+      await api.addSubstitute(id, product.id);
+
+      if (this.take) {
+        await api.takeSubstitute(id, product.id);
+      }
+    });
+
+    if (!done) {
+      return;
+    }
+
+    if (this.take) {
+      close();
+    } else {
+      open({ kind: "item", id });
+    }
+  }
+
+  private submit = (event: SubmitEvent) => {
+    event.preventDefault();
+
+    const input = this.renderRoot.querySelector("input")!;
+    const term = input.value.trim();
+
+    if (this.ctx.busy.has("substitutes")) {
+      return;
+    }
+
+    // Puts the phone's keyboard away: the results are under it.
+    input.blur();
+
+    if (!term) {
+      this.found = undefined;
+
+      return;
+    }
+
+    void this.ctx.run("substitutes", async () => {
+      this.found = await this.ctx.api.search(term);
+    });
+  };
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "ph-substitute-dialog": PhSubstituteDialog;
+  }
+}

@@ -30,8 +30,13 @@ usual shopping list, follow purchase history, and see delivery slots.
   time, set how many, then *Put in the cart*. Nothing reaches Picnic before.
 - **Cheaper equivalents**, right under the product they could replace. Take
   one this time only, for good, or never see it again.
-- **Promotions**: those on the list first, then those cheaper than the list,
+- **Substitutes**: in the window of a product, the ones that will do when it is
+  out of stock, in order. The first available is then shown under it: *Take it*
+  puts it in its place until the usual product is back. Without a substitute,
+  the closest product is proposed. A product out of stock stays out of the cart.
+- **Promos**: those on the list first, then those cheaper than the list,
   then all of them.
+- **New**: the new products of the list's aisles, then those on promotion.
 - **Cart**: what Picnic holds, with its total and what is left to the minimum.
 - The delivery slot at the top, to see it and to change it.
 - A search over the whole catalogue: the star keeps a product in the list, the
@@ -42,7 +47,8 @@ between half and twice as much, and it costs at least 5 % less per kilo, litre
 or piece. An organic product is only replaced by an organic one. Offers on
 several units ("2+1 free") are shown, but not counted in the comparison.
 
-Prices, promotions and aisles are read once a day, one page at a time, and
+Prices, promotions, aisles and the stock of the list are read once a day, one
+page at a time, with one small search per product of the list for its stock, and
 whenever *Read the prices again* is pressed in the menu.
 
 ## The calendar
@@ -74,6 +80,7 @@ products:
     price: 1.09 # in euros
     unit_quantity: 1 L
     max_count: 30 # how many the cart accepts
+    available: true # false when out of stock
     image_url: https://…/medium.png
 ```
 
@@ -95,9 +102,9 @@ response_variable: filled # optional
 ```
 
 It tops the cart up: what is already there is not added again, so running it
-twice changes nothing. The response lists what was `added`, `already_in_cart`
-and `not_added`, with the cart's `total_count` and `total_price`. Without
-`response_variable`, the action fails if a product is missing at the end.
+twice changes nothing. The response lists what was `added`, `already_in_cart`,
+`not_added` (Picnic refused it) and `out_of_stock` (not even tried), with the
+cart's `total_count` and `total_price`. Without `response_variable`, the action fails if a product is missing at the end.
 
 ## Planned features
 

@@ -7,20 +7,22 @@ import type { Context, Dialog } from "./context";
 import "./dialogs/ph-equivalent-dialog";
 import "./dialogs/ph-item-dialog";
 import "./dialogs/ph-slot-dialog";
+import "./dialogs/ph-substitute-dialog";
 import { PicnicApi } from "./services/api";
 import { Formatter } from "./services/format";
-import { chosenSlot, listTotal, selectedItems, selectedSlot } from "./services/list";
+import { buyableItems, chosenSlot, listTotal, selectedItems, selectedSlot } from "./services/list";
 import { counted, errorText, localizer, type Localizer } from "./services/localize";
 import { sharedStyles } from "./styles";
-import type { FillResult, HomeAssistant, State } from "./types";
+import type { FillResult, HomeAssistant, Line, State } from "./types";
 import "./views/ph-cart-view";
 import "./views/ph-list-view";
+import "./views/ph-new-view";
 import "./views/ph-promotions-view";
 import "./views/ph-search-view";
 
-type View = "my_list" | "promotions" | "cart";
+type View = "my_list" | "promotions" | "new_products" | "cart";
 
-const VIEWS: View[] = ["my_list", "promotions", "cart"];
+const VIEWS: View[] = ["my_list", "promotions", "new_products", "cart"];
 
 /** Marks the step of the browser's history an open dialog borrows. */
 const OVERLAY = "picnicHaOverlay";
@@ -184,7 +186,7 @@ export class PicnicHaPanel extends LitElement {
         flex: 1;
         min-width: 0;
         min-height: 42px;
-        padding: 6px 8px;
+        padding: 6px 4px;
         border: none;
         border-radius: 9px;
         font-size: 14px;
@@ -362,10 +364,16 @@ export class PicnicHaPanel extends LitElement {
       return;
     }
 
-    if (result.not_added.length) {
-      const names = result.not_added.map((line) => line.name).join(", ");
+    const names = (lines: Line[]) => lines.map((line) => line.name).join(", ");
+    const missing = [
+      result.not_added.length &&
+        this.localize("fill_missing", { names: names(result.not_added) }),
+      result.out_of_stock.length &&
+        this.localize("fill_out_of_stock", { names: names(result.out_of_stock) }),
+    ].filter(Boolean);
 
-      this.notify(this.localize("fill_missing", { names }));
+    if (missing.length) {
+      this.notify(missing.join(" · "));
     } else if (result.added.length) {
       this.notify(
         counted(this.localize, this.format.language, "fill_added", result.added.length),
@@ -464,7 +472,9 @@ export class PicnicHaPanel extends LitElement {
         ? html`<ph-list-view .ctx=${this.ctx}></ph-list-view>`
         : this.view === "promotions"
           ? html`<ph-promotions-view .ctx=${this.ctx}></ph-promotions-view>`
-          : html`<ph-cart-view .ctx=${this.ctx}></ph-cart-view>`}
+          : this.view === "new_products"
+            ? html`<ph-new-view .ctx=${this.ctx}></ph-new-view>`
+            : html`<ph-cart-view .ctx=${this.ctx}></ph-cart-view>`}
     `;
   }
 
@@ -510,7 +520,9 @@ export class PicnicHaPanel extends LitElement {
 
   private renderListTotal() {
     const { items } = this.data!;
-    const count = selectedItems(items).length;
+    const ticked = selectedItems(items).length;
+    const count = buyableItems(items).length;
+    const missing = ticked - count;
     const minimum = selectedSlot(this.data!)?.minimum;
     const filling = this.busy.has("fill");
 
@@ -520,13 +532,15 @@ export class PicnicHaPanel extends LitElement {
           ${counted(this.localize, this.format.language, "products", count)} ·
           ${this.format.money(listTotal(items))}
         </div>
-        ${minimum
+        ${missing || minimum
           ? html`<div class="muted one-line">
-              ${this.localize("minimum", { amount: this.format.round(minimum) })}
+              ${missing
+                ? counted(this.localize, this.format.language, "missing", missing)
+                : this.localize("minimum", { amount: this.format.round(minimum!) })}
             </div>`
           : nothing}
       </div>
-      <button class="button" ?disabled=${count === 0 || filling} @click=${this.fill}>
+      <button class="button" ?disabled=${ticked === 0 || filling} @click=${this.fill}>
         ${this.localize(filling ? "filling" : "fill")}
       </button>
     `;
@@ -571,6 +585,15 @@ export class PicnicHaPanel extends LitElement {
 
     if (!item) {
       return nothing;
+    }
+
+    if (dialog.kind === "substitute") {
+      return html`<ph-substitute-dialog
+        .ctx=${ctx}
+        .item=${item}
+        .take=${dialog.take}
+        @dialog-closed=${this.close}
+      ></ph-substitute-dialog>`;
     }
 
     return dialog.kind === "item"

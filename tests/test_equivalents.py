@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from custom_components.picnic_ha.equivalents import best_equivalent
+from custom_components.picnic_ha.equivalents import best_equivalent, closest
 from custom_components.picnic_ha.models import Product
 
 from .conftest import product
@@ -105,3 +105,28 @@ def test_a_product_nothing_is_known_about() -> None:
 
     assert best(blank, COFFEE) is None
     assert best_equivalent(COFFEE, 1, None, [COFFEE]) is None
+
+
+def test_out_of_stock_is_not_proposed() -> None:
+    assert best(COFFEE, product("s2", "Arabica", 342, 13.68, available=False)) is None
+
+
+def test_the_most_alike_first() -> None:
+    same_size = product("s2", "Robusta", 500, 20.0)
+    cheaper = product("s3", "Arabica", 342, 13.68)
+    big = product("s4", "Grand café", 1000, 10.0)
+    unknown = product("s5", "Dosettes", 300, None)
+    elsewhere = product("s6", "Thé", 300, 12.0, family="f2")
+
+    found = closest(COFFEE, "f1", [unknown, big, same_size, COFFEE, elsewhere, cheaper])
+
+    assert [one.id for one in found] == ["s3", "s2", "s4", "s5"]
+    assert closest(COFFEE, None, [cheaper]) == []
+
+
+def test_organic_comes_first_for_whoever_buys_organic() -> None:
+    usual = product("s1", "Café bio", 429, 17.16)
+    plain = product("s2", "Arabica", 429, 17.16)
+    organic = product("s3", "Grand café bio", 900, 9.0)
+
+    assert [one.id for one in closest(usual, "f1", [plain, organic])] == ["s3", "s2"]

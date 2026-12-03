@@ -108,6 +108,15 @@ Pages are trees of widgets made for the app. What the integration reads in them:
   the price per unit is only in its displayed text ("€1.18/l").
 - Products whose price drops with the number have `price_ranges` and no
   displayed price per unit: it is worked out from `unit_quantity`.
+- **Out of stock**: only the search page tells, in its state:
+  `sellingUnitIdsByFacetIds` holds the ids under `availability.AVAILABLE` and
+  `availability.SHORT_TERM_UNAVAILABLE`. The tiles, the sections, the promotions
+  and the product page say nothing. Searching a product's exact name answers a
+  few tiles only (about 160 KB).
+- **New products**: a text of the widget around the tile is exactly "Nouveau",
+  wrapped in a colour. No page of all the new products was found.
+- **Gifts in the cart**: the line has a `PRICE` decorator whose `display_price` is
+  0, and the article is `IMMUTABLE`.
 
 ## Endpoints
 

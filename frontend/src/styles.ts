@@ -147,6 +147,11 @@ export const sharedStyles = css`
     background: color-mix(in srgb, var(--ph-good) 20%, transparent);
   }
 
+  .chip.missing {
+    color: color-mix(in srgb, var(--warning-color, #ffa600) 70%, var(--primary-text-color, #212121));
+    background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent);
+  }
+
   .button {
     display: inline-flex;
     align-items: center;
@@ -216,5 +221,47 @@ export const sharedStyles = css`
     padding: 40px 24px;
     text-align: center;
     color: var(--ph-muted);
+  }
+`;
+
+/** The search field: in the search and where a substitute is chosen. */
+export const fieldStyles = css`
+  .field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 22px;
+    color: var(--primary-text-color);
+    background: color-mix(
+      in srgb,
+      var(--primary-text-color, #212121) 8%,
+      var(--card-background-color, #fff)
+    );
+  }
+
+  .field svg {
+    color: var(--ph-muted);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    font: inherit;
+    color: inherit;
+    background: none;
+  }
+
+  input:focus-visible {
+    outline: none;
+  }
+
+  .field:focus-within {
+    outline: 2px solid var(--ph-primary);
   }
 `;

@@ -13,7 +13,15 @@ export interface Product {
   /** In euros per `unit`. */
   unit_price: number | null;
   unit: string | null;
+  /** Null until a search was made: only a search tells. */
+  available: boolean | null;
+  new: boolean;
   image_url: string | null;
+}
+
+export interface NewProducts {
+  sections: Product[];
+  promotions: Product[];
 }
 
 export interface Equivalent {
@@ -31,9 +39,15 @@ export interface Item {
   selected: boolean;
   aisle_id: string | null;
   product: Product;
-  /** Taken this time instead of the usual product. */
-  swap: { quantity: number; product: Product } | null;
+  /** Taken this time instead of the usual product; `for_stock`, while it is missing. */
+  swap: { quantity: number; product: Product; for_stock: boolean } | null;
   equivalent: Equivalent | null;
+  /** What it would put in the cart is missing: it will not go in. */
+  out_of_stock: boolean;
+  /** In the order to try them. */
+  substitutes: Product[];
+  /** What could replace it now: a substitute (`chosen`) or the closest product. */
+  proposal: { product: Product; quantity: number; chosen: boolean } | null;
 }
 
 export interface Aisle {
@@ -91,6 +105,7 @@ export interface FillResult {
   added: Line[];
   already_in_cart: Line[];
   not_added: Line[];
+  out_of_stock: Line[];
 }
 
 export type Choice = "once" | "always" | "never";

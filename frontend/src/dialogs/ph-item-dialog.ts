@@ -1,12 +1,13 @@
+import { mdiClose, mdiPlus } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
-import { details, photo, promotionChip } from "../components/parts";
+import { details, icon, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-dialog";
 import type { Context } from "../context";
 import { taken } from "../services/list";
 import { sharedStyles } from "../styles";
-import type { Item } from "../types";
+import type { Item, Product } from "../types";
 
 /** A usual product: what it is at Picnic, its name at home, and the way out. */
 @customElement("ph-item-dialog")
@@ -41,7 +42,24 @@ export class PhItemDialog extends LitElement {
         background: none;
       }
 
+      .section {
+        margin: 20px 0 4px;
+      }
+
+      .substitute {
+        min-height: 64px;
+        border-top: 1px solid var(--ph-divider);
+      }
+
+      .rank {
+        width: 16px;
+        flex: none;
+        font-weight: 500;
+        text-align: center;
+      }
+
       .back {
+        gap: 8px;
         width: 100%;
         min-height: 48px;
         margin-top: 12px;
@@ -73,7 +91,7 @@ export class PhItemDialog extends LitElement {
             <div class="name two">${product.name}</div>
             ${details(product, format)}
             <div class="muted">${format.unitPrice(product)}</div>
-            ${promotionChip(product, format)}
+            ${promotionChip(product, format)} ${stockChip(product, localize)}
           </div>
         </div>
         ${this.item.swap
@@ -86,6 +104,13 @@ export class PhItemDialog extends LitElement {
           <label for="name">${localize("item_name")}</label>
           <input id="name" maxlength="100" autocomplete="off" .value=${this.item.name} />
         </form>
+        <div class="section">${localize("substitutes")}</div>
+        ${this.item.substitutes.map((substitute, index) =>
+          this.renderSubstitute(substitute, index + 1),
+        )}
+        <button class="button soft back" @click=${this.addSubstitute}>
+          ${icon(mdiPlus, 20)}${localize("substitute_add")}
+        </button>
         <div slot="actions" class="actions">
           <button class="button danger" @click=${this.takeOff}>${localize("item_remove")}</button>
           <button class="button" @click=${this.save}>${localize("save")}</button>
@@ -94,18 +119,53 @@ export class PhItemDialog extends LitElement {
     `;
   }
 
+  private renderSubstitute(product: Product, rank: number) {
+    const { api, busy, format, localize, run } = this.ctx;
+
+    return html`
+      <div class="row substitute">
+        <span class="rank">${rank}</span>
+        ${photo(product.image_url)}
+        <div class="grow">
+          <div class="name two">${product.name}</div>
+          ${details(product, format)} ${stockChip(product, localize)}
+        </div>
+        <button
+          class="round star"
+          aria-label="${localize("substitute_remove")} : ${product.name}"
+          ?disabled=${busy.has("substitute")}
+          @click=${() =>
+            run("substitute", () => api.removeSubstitute(this.item.product_id, product.id))}
+        >
+          ${icon(mdiClose, 20)}
+        </button>
+      </div>
+    `;
+  }
+
+  /** Keep the name typed, if it changed; answer whether the dialog can be left. */
+  private async rename(): Promise<boolean> {
+    const { api, run } = this.ctx;
+    const name = this.renderRoot.querySelector<HTMLInputElement>("#name")!.value.trim();
+
+    return (
+      !name ||
+      name === this.item.name ||
+      run("item", () => api.update(this.item.product_id, { name }))
+    );
+  }
+
   private save = async (event: Event) => {
     event.preventDefault();
 
-    const { api, close, run } = this.ctx;
-    const name = this.renderRoot.querySelector<HTMLInputElement>("#name")!.value.trim();
+    if (await this.rename()) {
+      this.ctx.close();
+    }
+  };
 
-    if (
-      !name ||
-      name === this.item.name ||
-      (await run("item", () => api.update(this.item.product_id, { name })))
-    ) {
-      close();
+  private addSubstitute = async () => {
+    if (await this.rename()) {
+      this.ctx.open({ kind: "substitute", id: this.item.product_id, take: false });
     }
   };
 

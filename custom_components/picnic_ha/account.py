@@ -9,7 +9,7 @@ all look at this object, and hear about every change.
 from __future__ import annotations
 
 from collections.abc import Coroutine, Iterable
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
@@ -21,9 +21,9 @@ from homeassistant.util import dt as dt_util
 
 from .api import PicnicAuthError, PicnicClient, PicnicError
 from .const import DOMAIN
-from .equivalents import Equivalent, best_equivalent, compare
+from .equivalents import Equivalent, best_equivalent, closest, compare
 from .models import Aisle, Cart, Product
-from .usual import CartLine, FillResult, Swap, UsualProduct, fill_cart
+from .usual import CartLine, FillResult, Substitute, Swap, UsualProduct, fill_cart
 
 if TYPE_CHECKING:
     from . import PicnicHaConfigEntry
@@ -40,6 +40,10 @@ REFRESH_EVERY = timedelta(hours=24)
 #: The cart changes in the Picnic app too.
 CART_EVERY = timedelta(hours=1)
 
+#: Without a substitute, how many of the closest products to ask the stock of: one
+#: request each, and a whole family can be out of stock.
+CLOSEST_TRIED = 3
+
 ONCE = "once"
 ALWAYS = "always"
 NEVER = "never"
@@ -47,6 +51,18 @@ NEVER = "never"
 
 class UnknownProductError(Exception):
     """A product that is not in the list, or that no page has shown yet."""
+
+
+@dataclass(frozen=True)
+class Proposal:
+    """What could replace a product that is out of stock.
+
+    `chosen` when it is one of its substitutes, not just the closest product.
+    """
+
+    product: Product
+    quantity: int
+    chosen: bool
 
 
 class Account:
@@ -181,16 +197,31 @@ class Account:
         """Return the cheaper product worth proposing for a usual one."""
 
         usual = self._products.get(item.product_id)
-        if usual is None or item.swap is not None:
+        if usual is None or item.swap is not None or usual.available is False:
             return None
         return best_equivalent(
             usual, item.quantity, item.family_id, self._products.values(), item.refused
         )
 
-    async def async_refresh(self) -> None:
-        """Read the promotions and the sections of the usual products again.
+    @property
+    def new_products(self) -> tuple[list[Product], list[Product]]:
+        """Return the new products: those of the sections read, other promotions."""
 
-        One page per section, one request at a time. Everything is read before
+        new = [product for product in self._products.values() if product.is_new]
+        return (
+            [product for product in new if product.families],
+            [
+                product
+                for product in new
+                if not product.families and product.id in self._promotions
+            ],
+        )
+
+    async def async_refresh(self) -> None:
+        """Read the promotions, the sections and the stock of the list again.
+
+        One page per section, then one small search per usual product, one request
+        at a time. Everything is read before
         anything is replaced: a failure halfway leaves yesterday's prices.
         """
 
@@ -212,15 +243,22 @@ class Account:
                 if section_id is None:
                     continue
                 for product in await self.client.get_section(section_id, family_id):
-                    products[product.id] = _with_promotion(
-                        product, products.get(product.id)
-                    )
+                    products[product.id] = _merged(product, products.get(product.id))
             self._keep_what_was_not_read(products, set(sections))
+            stopped = None
+            try:
+                await self._async_read_stock(products)
+            except PicnicError as err:
+                # The prices are there: not worth losing for the stock.
+                stopped = err
+                self._keep_the_stock(products)
             self.aisles = aisles or self.aisles
             self._products = products
             self._promotions = [product.id for product in promotions]
             self.refreshed_at = dt_util.utcnow()
             self._drop_swaps_no_longer_worth_it()
+            if stopped is not None:
+                raise stopped
         finally:
             self.refreshing = False
             self._list_changed()
@@ -249,14 +287,198 @@ class Account:
         """
 
         for item in self.items:
-            for product_id in (item.product_id, item.swap and item.swap.product_id):
-                if product_id and (known := self.product(product_id)):
-                    products.setdefault(product_id, known)
+            for known in (
+                self.product(item.product_id),
+                self.product(item.swap.product_id) if item.swap else None,
+                *map(self.substitute_product, item.substitutes),
+            ):
+                if known is not None:
+                    # What changes from one day to the next is to be read again.
+                    products.setdefault(
+                        known.id,
+                        replace(
+                            known,
+                            promotion=None,
+                            old_price=None,
+                            available=None,
+                            is_new=False,
+                        ),
+                    )
             if item.section_id in sections or item.family_id is None:
                 continue
             for product in self._products.values():
                 if item.family_id in product.families:
                     products.setdefault(product.id, product)
+
+    # The stock
+
+    def _keep_the_stock(self, products: dict[str, Product]) -> None:
+        """Complete a reading that was cut short with what was known before."""
+
+        for product in list(products.values()):
+            known = self._products.get(product.id)
+            if product.available is None and known is not None:
+                products[product.id] = replace(product, available=known.available)
+
+    async def _async_read_stock(self, products: dict[str, Product]) -> None:
+        """Ask whether the usual products are available, and what could do instead."""
+
+        for item in list(self.items):
+            if item.swap is not None:
+                await self._async_is_available(products, item.swap.product_id)
+            if await self._async_is_available(products, item.product_id) is False:
+                await self._async_look_for_another(products, item)
+
+    async def _async_look_for_another(
+        self, products: dict[str, Product], item: UsualProduct
+    ) -> None:
+        """Stop at the first substitute available, or the first close product."""
+
+        near = [
+            product.id
+            for product in closest(
+                products[item.product_id], item.family_id, products.values()
+            )
+            if product.id not in item.refused
+        ]
+        for product_id in (
+            *(substitute.product_id for substitute in item.substitutes),
+            *near[:CLOSEST_TRIED],
+        ):
+            if await self._async_is_available(products, product_id):
+                return
+
+    async def _async_is_available(
+        self, products: dict[str, Product], product_id: str, *, again: bool = False
+    ) -> bool | None:
+        """Return whether a product is in stock; ask only if it is not known.
+
+        Only the results of a search tell. On the product's own name they are few,
+        and they tell it for its neighbours at the same time.
+        """
+
+        known = products.get(product_id)
+        if known is None or not known.name:
+            return None
+        if known.available is None or again:
+            for found in await self.client.search(known.name):
+                if found.id == product_id:
+                    products[product_id] = _merged(found, known)
+                elif found.id in products:
+                    products[found.id] = replace(
+                        products[found.id], available=found.available
+                    )
+        return products[product_id].available
+
+    async def _async_check(self, product_id: str) -> None:
+        """Ask the stock of a product that was just chosen."""
+
+        try:
+            await self._async_is_available(self._products, product_id)
+        except PicnicAuthError:
+            self._entry.async_start_reauth(self._hass)
+        except PicnicError as err:
+            _LOGGER.warning("Could not read the stock of %s: %s", product_id, err)
+        self._drop_swaps_no_longer_worth_it()
+        self._list_changed()
+        await self._async_save_catalogue()
+
+    def is_out_of_stock(self, item: UsualProduct) -> bool:
+        """Return whether what an item puts in the cart is out of stock."""
+
+        product = self.product(item.line().product_id)
+        return product is not None and product.available is False
+
+    def proposal(self, item: UsualProduct) -> Proposal | None:
+        """Return what could replace a usual product that is out of stock."""
+
+        if item.swap is not None or not self.is_out_of_stock(item):
+            return None
+        usual = self._products.get(item.product_id)
+        for substitute in item.substitutes:
+            product = self.substitute_product(substitute)
+            if product.available is not False:
+                return Proposal(product, self._quantity_of(item, product), chosen=True)
+        for product in self.close_products(item):
+            if usual and product.available and product.id not in item.refused:
+                return Proposal(product, self._quantity_of(item, product), chosen=False)
+        return None
+
+    def close_products(self, item: UsualProduct) -> list[Product]:
+        """Return the family of a usual product, the most alike first."""
+
+        if (usual := self._products.get(item.product_id)) is None:
+            return []
+        return closest(usual, item.family_id, self._products.values())
+
+    def substitute_product(self, substitute: Substitute) -> Product:
+        """Return what is known of a substitute, its name at least."""
+
+        return self.product(substitute.product_id) or Product(
+            id=substitute.product_id,
+            name=substitute.name,
+            price=None,
+            unit_quantity=substitute.unit_quantity,
+            image_id=substitute.image_id,
+            max_count=None,
+        )
+
+    def _quantity_of(self, item: UsualProduct, other: Product) -> int:
+        """Return how many of another product hold as much as the usual ones."""
+
+        usual = self._products.get(item.product_id)
+        replacing = compare(usual, item.quantity, other) if usual else None
+        comparable = usual is not None and usual.unit == other.unit
+        return replacing.quantity if replacing and comparable else item.quantity
+
+    @callback
+    def async_add_substitute(self, product_id: str, other_id: str) -> None:
+        """Put a product after the substitutes an item has."""
+
+        item = self.item(product_id)
+        if (other := self.product(other_id)) is None:
+            raise UnknownProductError(other_id)
+        if other_id == product_id or any(
+            substitute.product_id == other_id for substitute in item.substitutes
+        ):
+            return
+        self._products.setdefault(other_id, other)
+        item.substitutes.append(
+            Substitute(
+                other_id, other.name or other_id, other.unit_quantity, other.image_id
+            )
+        )
+        self._list_changed()
+        if other.available is None and self.is_out_of_stock(item):
+            self._in_background(self._async_check(other_id), "stock")
+
+    @callback
+    def async_remove_substitute(self, product_id: str, other_id: str) -> None:
+        """Take a product off the substitutes of an item."""
+
+        item = self.item(product_id)
+        item.substitutes = [
+            substitute
+            for substitute in item.substitutes
+            if substitute.product_id != other_id
+        ]
+        self._list_changed()
+
+    @callback
+    def async_take_substitute(self, product_id: str, other_id: str) -> None:
+        """Buy another product until the usual one is back in stock."""
+
+        item = self.item(product_id)
+        if (other := self.product(other_id)) is None:
+            raise UnknownProductError(other_id)
+        item.selected = True
+        item.swap = _swap(other, self._quantity_of(item, other), for_stock=True)
+        self._list_changed()
+        if other.available is None:
+            self._products.setdefault(other_id, other)
+            self._in_background(self._async_check(other_id), "stock")
+
+    # Places
 
     async def _async_place(self, item: UsualProduct) -> None:
         place = await self.client.get_place(item.product_id)
@@ -281,9 +503,10 @@ class Account:
                 for product in await self.client.get_section(
                     item.section_id, item.family_id
                 ):
-                    self._products[product.id] = _with_promotion(
+                    self._products[product.id] = _merged(
                         product, self._products.get(product.id)
                     )
+            await self._async_is_available(self._products, item.product_id)
         except PicnicAuthError:
             self._entry.async_start_reauth(self._hass)
         except PicnicError as err:
@@ -377,15 +600,10 @@ class Account:
             raise UnknownProductError(other_id)
         replacing = compare(usual, item.quantity, other)
         quantity = replacing.quantity if replacing else item.quantity
+        self._products.setdefault(other_id, other)
         item.selected = True
         if choice == ONCE:
-            item.swap = Swap(
-                product_id=other.id,
-                name=other.name or other.id,
-                quantity=quantity,
-                unit_quantity=other.unit_quantity,
-                image_id=other.image_id,
-            )
+            item.swap = _swap(other, quantity)
         elif any(line.product_id == other_id for line in self.items):
             # It has a line of its own already: one is enough.
             self.items.remove(item)
@@ -396,7 +614,14 @@ class Account:
             item.image_id = other.image_id
             item.quantity = quantity
             item.swap = None
+            item.substitutes = [
+                substitute
+                for substitute in item.substitutes
+                if substitute.product_id != other.id
+            ]
         self._list_changed()
+        if other.available is None:
+            self._in_background(self._async_check(other_id), "stock")
 
     @callback
     def async_undo(self, product_id: str) -> None:
@@ -406,14 +631,19 @@ class Account:
         self._list_changed()
 
     def _drop_swaps_no_longer_worth_it(self) -> None:
-        """Bring the usual product back once its stand-in costs as much."""
+        """Bring the usual product back once its stand-in has no reason to stay."""
 
         for item in self.items:
             if item.swap is None or item.swap.in_cart:
                 continue
             usual = self._products.get(item.product_id)
             other = self._products.get(item.swap.product_id)
-            if (
+            if other is not None and other.available is False:
+                item.swap = None
+            elif item.swap.for_stock:
+                if usual is None or usual.available is not False:
+                    item.swap = None
+            elif (
                 usual is not None
                 and other is not None
                 and usual.unit_price
@@ -452,9 +682,25 @@ class Account:
         return [item.line() for item in self.items if item.selected]
 
     async def async_fill(self, wanted: Iterable[CartLine]) -> FillResult:
-        """Bring the cart up to what is wanted."""
+        """Bring the cart up to what is wanted, except what is out of stock."""
 
-        result = await fill_cart(self.client, wanted)
+        there, missing = [], []
+        for line in wanted:
+            known = self.product(line.product_id)
+            # It was out of stock this morning: it may be back.
+            if known is None or known.available is not False:
+                there.append(line)
+            elif (
+                await self._async_is_available(
+                    self._products, line.product_id, again=True
+                )
+                is False
+            ):
+                missing.append(line)
+            else:
+                there.append(line)
+        result = await fill_cart(self.client, there)
+        result.out_of_stock = missing
         for item in self.items:
             if item.swap and result.cart.quantity_of(item.swap.product_id):
                 item.swap.in_cart = True
@@ -475,12 +721,30 @@ class Account:
         self._list_changed()
 
 
-def _with_promotion(product: Product, known: Product | None) -> Product:
-    """Keep the promotion the promotions page gave, if this page is silent."""
+def _merged(product: Product, known: Product | None) -> Product:
+    """Complete what a page says of a product with what another one said."""
 
-    if known is None or product.promotion or not known.promotion:
+    if known is None:
         return product
-    return replace(product, promotion=known.promotion, old_price=known.old_price)
+    if not product.promotion and known.promotion:
+        product = replace(product, promotion=known.promotion, old_price=known.old_price)
+    return replace(
+        product,
+        families=product.families or known.families,
+        available=known.available if product.available is None else product.available,
+        is_new=product.is_new or known.is_new,
+    )
+
+
+def _swap(product: Product, quantity: int, *, for_stock: bool = False) -> Swap:
+    return Swap(
+        product_id=product.id,
+        name=product.name or product.id,
+        quantity=quantity,
+        unit_quantity=product.unit_quantity,
+        image_id=product.image_id,
+        for_stock=for_stock,
+    )
 
 
 def _parse(value: str | None) -> datetime | None:

@@ -2,7 +2,7 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, photo, promotionChip } from "../components/parts";
+import { details, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-product-row";
 import "../components/ph-stepper";
 import type { Context } from "../context";
@@ -98,6 +98,7 @@ export class PhPromotionsView extends LitElement {
         <div class="grow">
           <div class="name">${item.name}</div>
           ${details(product, format)} ${promotionChip(product, format)}
+          ${stockChip(product, localize)}
         </div>
         <ph-stepper
           .value=${value}

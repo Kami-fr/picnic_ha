@@ -25,6 +25,8 @@ class Swap:
 
     `in_cart` is set once it has been put there: when it then leaves the cart,
     the order was placed or the product taken out, and the usual one is back.
+    `for_stock` when the usual one was out of stock: it is back as soon as it is
+    available, whatever the prices.
     """
 
     product_id: str
@@ -33,6 +35,17 @@ class Swap:
     unit_quantity: str | None = None
     image_id: str | None = None
     in_cart: bool = False
+    for_stock: bool = False
+
+
+@dataclass
+class Substitute:
+    """A product that will do when the usual one is out of stock."""
+
+    product_id: str
+    name: str
+    unit_quantity: str | None = None
+    image_id: str | None = None
 
 
 @dataclass
@@ -40,7 +53,7 @@ class UsualProduct:
     """A product the household buys regularly.
 
     `name` is the household's, `product_name` is Picnic's. Unticking a product
-    keeps its quantity for the next time.
+    keeps its quantity for the next time. `substitutes` are in the order to try them.
     """
 
     product_id: str
@@ -55,6 +68,7 @@ class UsualProduct:
     family_id: str | None = None
     refused: list[str] = field(default_factory=list)
     swap: Swap | None = None
+    substitutes: list[Substitute] = field(default_factory=list)
 
     def line(self) -> CartLine:
         """Return what to put in the cart for it this time."""
@@ -73,7 +87,16 @@ class UsualProduct:
         """Read back what `as_dict` gave."""
 
         swap = data.get("swap")
-        return cls(**{**data, "swap": Swap(**swap) if swap else None})
+        return cls(
+            **{
+                **data,
+                "swap": Swap(**swap) if swap else None,
+                "substitutes": [
+                    Substitute(**substitute)
+                    for substitute in data.get("substitutes", ())
+                ],
+            }
+        )
 
 
 @dataclass
@@ -84,6 +107,8 @@ class FillResult:
     added: list[CartLine] = field(default_factory=list)
     already_in_cart: list[CartLine] = field(default_factory=list)
     not_added: list[CartLine] = field(default_factory=list)
+    #: Known to be out of stock: not even tried.
+    out_of_stock: list[CartLine] = field(default_factory=list)
 
 
 async def fill_cart(client: PicnicClient, wanted: Iterable[CartLine]) -> FillResult:

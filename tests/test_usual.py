@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from custom_components.picnic_ha.api import PicnicRateLimitedError, PicnicResponseError
-from custom_components.picnic_ha.usual import CartLine, Swap, UsualProduct, fill_cart
+from custom_components.picnic_ha.usual import (
+    CartLine,
+    Substitute,
+    Swap,
+    UsualProduct,
+    fill_cart,
+)
 
 from .conftest import FakeCartClient
 
@@ -77,6 +83,7 @@ async def test_a_product_named_twice_counts_once() -> None:
 
 def test_a_usual_product_survives_the_storage() -> None:
     item = UsualProduct("s1", "Milk", 2, False, refused=["s9"], swap=Swap("s2", "X", 1))
+    item.substitutes.append(Substitute("s3", "Y"))
 
     assert UsualProduct.from_dict(item.as_dict()) == item
     assert UsualProduct.from_dict({"product_id": "s1", "name": "Milk"}).swap is None

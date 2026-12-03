@@ -121,6 +121,9 @@ class Product:
     `unit_price` is in euros per `unit` ("kg", "l", "unité"...), as the app writes
     it under the product. `price_ranges` are the prices from a number of units on,
     and `families` the smallest categories that hold the product.
+
+    Only a search tells whether a product is `available`: `None` means nobody
+    asked, never that it is out of stock.
     """
 
     id: str
@@ -135,6 +138,8 @@ class Product:
     old_price: int | None = None
     price_ranges: tuple[tuple[int, int], ...] = ()
     families: tuple[str, ...] = ()
+    available: bool | None = None
+    is_new: bool = False
 
     def price_of(self, quantity: int) -> int | None:
         """Return what so many of it cost."""
@@ -177,7 +182,11 @@ class Product:
 
 #: The wrapper of a tile in a category page names both the product and its family.
 _TILE_ID = re.compile(r"selling-unit-(s\d+)-tile-from-category-(\d+)")
-#: "€1.18/l", sometimes wrapped in a colour: "#(#787570)€1.18/l#(#787570)".
+#: What the app writes is sometimes wrapped in a colour: "#(#787570)text#(#787570)".
+_COLOUR = re.compile(r"#\(#?\w*\)")
+#: The label of a new product, in the languages Picnic speaks.
+_NEW = {"nouveau", "nieuw", "neu"}
+#: "€1.18/l".
 _UNIT_PRICE = re.compile(r"€\s?(\d+(?:[.,]\d+)?)\s?/\s?([^\W\d_]+)")
 
 
@@ -193,6 +202,7 @@ class _PageReader:
         self.products: dict[str, Product] = {}
         self._facts: dict[str, dict[str, Any]] = {}
         self._families: dict[str, list[str]] = {}
+        self._available: dict[str, bool] = {}
 
     def read(self, page: Any) -> list[Product]:
         """Return the products in order, each one once."""
@@ -202,6 +212,7 @@ class _PageReader:
             replace(
                 product,
                 families=tuple(self._families.get(product.id, ())),
+                available=self._available.get(product.id),
                 **{
                     **_unit_price(product.price, product.unit_quantity),
                     **self._facts.get(product.id, {}),
@@ -245,14 +256,27 @@ class _PageReader:
             families = self._families.setdefault(found[1], [])
             if found[2] not in families:
                 families.append(found[2])
-        if isinstance(text := node.get("markdown"), str) and (
-            found := _UNIT_PRICE.search(text)
-        ):
-            facts["unit_price"] = float(found[1].replace(",", "."))
-            facts["unit"] = found[2]
+        if isinstance(text := node.get("markdown"), str):
+            if found := _UNIT_PRICE.search(text):
+                facts["unit_price"] = float(found[1].replace(",", "."))
+                facts["unit"] = found[2]
+            elif _COLOUR.sub("", text).strip().casefold() in _NEW:
+                facts["is_new"] = True
         if label := _str(node.get("promotion_label")):
             facts["promotion"] = label
             facts["old_price"] = _int(node.get("strikethrough_price"))
+        if isinstance(facets := node.get("sellingUnitIdsByFacetIds"), dict):
+            self._read_stock(facets)
+
+    def _read_stock(self, facets: dict[str, Any]) -> None:
+        """Read the filter of the results page: the tiles say nothing of it."""
+
+        for name, product_ids in facets.items():
+            if name.startswith("availability.") and isinstance(product_ids, list):
+                available = "UNAVAILABLE" not in name
+                self._available.update(
+                    {key: available for key in product_ids if isinstance(key, str)}
+                )
 
 
 def products_from_page(page: Any) -> list[Product]:

@@ -6,7 +6,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { icon } from "../components/parts";
 import "../components/ph-product-row";
 import type { Context } from "../context";
-import { sharedStyles } from "../styles";
+import { fieldStyles, sharedStyles } from "../styles";
 import type { Product } from "../types";
 
 /**
@@ -23,6 +23,7 @@ export class PhSearchView extends LitElement {
 
   public static styles = [
     sharedStyles,
+    fieldStyles,
     css`
       :host {
         display: block;
@@ -50,45 +51,6 @@ export class PhSearchView extends LitElement {
         border: none;
         border-radius: 50%;
         background: none;
-      }
-
-      .field {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 44px;
-        padding: 0 14px;
-        border-radius: 22px;
-        color: var(--primary-text-color);
-        background: color-mix(
-          in srgb,
-          var(--primary-text-color, #212121) 8%,
-          var(--card-background-color, #fff)
-        );
-      }
-
-      .field svg {
-        color: var(--ph-muted);
-      }
-
-      input {
-        flex: 1;
-        min-width: 0;
-        border: none;
-        outline: none;
-        font: inherit;
-        color: inherit;
-        background: none;
-      }
-
-      input:focus-visible {
-        outline: none;
-      }
-
-      .field:focus-within {
-        outline: 2px solid var(--ph-primary);
       }
 
       .page {

@@ -2,7 +2,8 @@
 
 const EN = {
   my_list: "My list",
-  promotions: "Promotions",
+  promotions: "Promos",
+  new_products: "New",
   cart: "Cart",
   search: "Search",
   search_hint: "Product, brand…",
@@ -37,6 +38,7 @@ const EN = {
   fill_added_other: "{count} products added to the cart",
   fill_nothing: "Everything was in the cart already",
   fill_missing: "Picnic did not take: {names}",
+  fill_out_of_stock: "Out of stock, not in the cart: {names}",
 
   this_time: "This time",
   instead_of: "Instead of {name}",
@@ -49,6 +51,21 @@ const EN = {
   never: "Never propose this product again",
   instead_price: "Instead of {count} × {amount}",
 
+  out_of_stock: "Out of stock",
+  missing_one: "{count} product out of stock",
+  missing_other: "{count} products out of stock",
+  substitute: "Substitute",
+  substitutes: "Substitutes, in order",
+  substitute_add: "Add a substitute",
+  substitute_remove: "Remove the substitute",
+  substitute_for: "Substitute for {name}",
+  substitute_search: "Search for another product…",
+  substitute_none: "No other product known in this family. Search for one.",
+  same_family: "Same family",
+  closest: "The closest",
+  take: "Take it",
+  pick: "Choose",
+
   item_name: "Name at home",
   item_remove: "Take off my list",
   save: "Save",
@@ -60,6 +77,10 @@ const EN = {
   promo_cheaper: "Cheaper than my list",
   promo_all: "All promotions",
   promo_none: "No promotion read yet.",
+  new_product: "New",
+  new_in_sections: "In my aisles",
+  new_on_promotion: "On promotion",
+  new_none: "Nothing new in your aisles or among the promotions.",
   add_to_list: "Keep in my list",
   remove_from_list: "Take off my list",
   add_to_cart: "Add to the cart",
@@ -83,6 +104,7 @@ export type Key = keyof typeof EN;
 const FR: Record<Key, string> = {
   my_list: "Ma liste",
   promotions: "Promos",
+  new_products: "Nouveau",
   cart: "Panier",
   search: "Chercher",
   search_hint: "Produit, marque…",
@@ -117,6 +139,7 @@ const FR: Record<Key, string> = {
   fill_added_other: "{count} produits ajoutés au panier",
   fill_nothing: "Tout était déjà dans le panier",
   fill_missing: "Picnic n'a pas pris : {names}",
+  fill_out_of_stock: "En rupture, pas dans le panier : {names}",
 
   this_time: "Cette fois",
   instead_of: "À la place de {name}",
@@ -129,6 +152,21 @@ const FR: Record<Key, string> = {
   never: "Ne plus proposer ce produit",
   instead_price: "Au lieu de {count} × {amount}",
 
+  out_of_stock: "En rupture",
+  missing_one: "{count} produit en rupture",
+  missing_other: "{count} produits en rupture",
+  substitute: "Substitut",
+  substitutes: "Substituts, dans l'ordre",
+  substitute_add: "Ajouter un substitut",
+  substitute_remove: "Retirer le substitut",
+  substitute_for: "Substitut pour {name}",
+  substitute_search: "Chercher un autre produit…",
+  substitute_none: "Aucun autre produit connu dans cette famille. Cherchez-en un.",
+  same_family: "Même famille",
+  closest: "Le plus proche",
+  take: "Prendre",
+  pick: "Choisir",
+
   item_name: "Nom à la maison",
   item_remove: "Retirer de ma liste",
   save: "Enregistrer",
@@ -140,6 +178,10 @@ const FR: Record<Key, string> = {
   promo_cheaper: "Moins cher que ma liste",
   promo_all: "Toutes les promos",
   promo_none: "Aucune promo lue pour le moment.",
+  new_product: "Nouveau",
+  new_in_sections: "Dans mes rayons",
+  new_on_promotion: "En promo",
+  new_none: "Rien de nouveau dans vos rayons ni dans les promos.",
   add_to_list: "Garder dans ma liste",
   remove_from_list: "Retirer de ma liste",
   add_to_cart: "Ajouter au panier",
@@ -173,7 +215,7 @@ export function localizer(language: string): Localizer {
 export function counted(
   localize: Localizer,
   language: string,
-  key: "products" | "fill_added",
+  key: "products" | "fill_added" | "missing",
   count: number,
 ): string {
   const form = new Intl.PluralRules(language).select(count) === "one" ? "one" : "other";

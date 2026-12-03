@@ -21,7 +21,7 @@ from custom_components.picnic_ha.account import (
 )
 from custom_components.picnic_ha.api import PicnicAuthError, PicnicRateLimitedError
 from custom_components.picnic_ha.models import Place
-from custom_components.picnic_ha.usual import CartLine, UsualProduct
+from custom_components.picnic_ha.usual import CartLine, Substitute, UsualProduct
 
 from .conftest import make_account, make_entry, product
 
@@ -102,7 +102,7 @@ async def test_a_failed_refresh_keeps_yesterday(account: Account) -> None:
     with pytest.raises(PicnicRateLimitedError):
         await account.async_refresh()
 
-    assert account.product("s1") == COFFEE
+    assert account.product("s1") == replace(COFFEE, available=True)
     assert account.refreshed_at == before
     assert account.refreshing is False
 
@@ -314,3 +314,152 @@ async def test_cart_changes_and_slot(account: Account) -> None:
     assert account.client.sent == [("s9", 2), ("s9", -1)]
     assert account.client.slot == "slot-a"
     assert account.cart.quantity_of("s9") == 1
+
+
+# Out of stock
+
+
+async def test_the_stock_is_asked_once_a_product(account: Account) -> None:
+    await account.async_refresh()
+
+    assert account.client.terms == ["Café moulu"]
+    assert account.product("s1").available is True
+    assert account.product("s2").available is None
+    assert account.is_out_of_stock(account.items[0]) is False
+    assert account.proposal(account.items[0]) is None
+
+
+async def test_the_first_substitute_in_stock_is_proposed(account: Account) -> None:
+    item = account.items[0]
+    item.substitutes = [Substitute("s3", "Robusta"), Substitute("s2", "Arabica")]
+    account.client.stock = {"s1": False, "s3": False}
+
+    await account.async_refresh()
+
+    assert account.client.terms == ["Café moulu", "Robusta", "Arabica"]
+    proposal = account.proposal(item)
+    assert (proposal.product.id, proposal.chosen) == ("s2", True)
+    # Nothing is cheaper than a product that cannot be bought.
+    assert account.equivalent(item) is None
+
+
+async def test_without_a_substitute_the_closest_is_proposed(account: Account) -> None:
+    item = account.items[0]
+    item.refused = ["s2"]
+    account.client.stock = {"s1": False}
+
+    await account.async_refresh()
+
+    proposal = account.proposal(item)
+    assert (proposal.product.id, proposal.chosen) == ("s3", False)
+    assert account.client.terms == ["Café moulu", "Robusta"]
+
+
+async def test_nothing_in_stock_nothing_proposed(account: Account) -> None:
+    account.client.stock = {"s1": False, "s2": False, "s3": False}
+
+    await account.async_refresh()
+
+    assert account.proposal(account.items[0]) is None
+
+
+async def test_out_of_stock_stays_out_of_the_cart(account: Account) -> None:
+    account.client.stock = {"s1": False}
+    await account.async_refresh()
+
+    result = await account.async_fill(account.ticked())
+    assert result.out_of_stock == [CartLine("s1", "Café", 1)]
+    assert account.client.sent == []
+
+    # Back since this morning: it is asked again before giving up.
+    account.client.stock = {}
+    result = await account.async_fill(account.ticked())
+    assert (result.out_of_stock, account.client.cart) == ([], {"s1": 1})
+
+
+async def test_a_substitute_lasts_until_the_usual_one_is_back(
+    account: Account, entry: Any
+) -> None:
+    account.client.stock = {"s1": False}
+    await account.async_refresh()
+
+    account.async_take_substitute("s1", "s3")
+    await settle(entry)
+    assert account.ticked() == [CartLine("s3", "Café", 1)]
+
+    # Dearer than the usual one, and still there the next day.
+    account.client.sections["20"] = [COFFEE, replace(ROBUSTA, unit_price=20.0)]
+    await account.async_refresh()
+    assert account.ticked() == [CartLine("s3", "Café", 1)]
+
+    account.client.stock = {}
+    await account.async_refresh()
+    assert account.ticked() == [CartLine("s1", "Café", 1)]
+
+
+async def test_a_substitute_that_runs_out_gives_way(
+    account: Account, entry: Any
+) -> None:
+    account.client.stock = {"s1": False, "s3": False}
+    await account.async_refresh()
+
+    # Its stock was not known when it was taken.
+    account._products["s3"] = replace(ROBUSTA, available=None)
+    account.async_take_substitute("s1", "s3")
+    await settle(entry)
+
+    assert account.items[0].swap is None
+    assert account.proposal(account.items[0]).product.id == "s2"
+
+
+async def test_substitutes_are_added_once_and_removed(account: Account) -> None:
+    await account.async_refresh()
+    item = account.items[0]
+
+    for other_id in ("s3", "s2", "s3", "s1"):
+        account.async_add_substitute("s1", other_id)
+    assert [one.product_id for one in item.substitutes] == ["s3", "s2"]
+
+    account.async_remove_substitute("s1", "s3")
+    assert [one.product_id for one in item.substitutes] == ["s2"]
+
+    with pytest.raises(UnknownProductError):
+        account.async_add_substitute("s1", "s404")
+    with pytest.raises(UnknownProductError):
+        account.async_take_substitute("s1", "s404")
+
+
+async def test_a_substitute_found_by_search_is_still_known_after_a_restart(
+    hass: HomeAssistant, account: Account, entry: Any
+) -> None:
+    tea = product("s7", "Thé", 300, 12.0, family="f9", available=True)
+    account.client.products = [tea]
+    await account.async_search("thé")
+    account.async_add_substitute("s1", "s7")
+    account.client.products = []
+    await account.async_refresh()
+    await account.async_unload()
+
+    again = Account(hass, entry, account.client)
+    await again.async_load()
+
+    assert again.substitute_product(again.items[0].substitutes[0]).price == 300
+
+
+async def test_prices_are_kept_when_the_stock_cannot_be_read(
+    account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account.client.stock = {"s1": False}
+    await account.async_refresh()
+
+    async def busy(term: str) -> list[Any]:
+        raise PicnicRateLimitedError("60")
+
+    monkeypatch.setattr(account.client, "search", busy)
+    account.client.sections["20"] = [replace(COFFEE, price=399), ARABICA]
+    with pytest.raises(PicnicRateLimitedError):
+        await account.async_refresh()
+
+    assert account.product("s1").price == 399
+    assert account.is_out_of_stock(account.items[0]) is True
+    assert account.refreshing is False

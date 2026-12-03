@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, photo, promotionChip } from "../components/parts";
+import { details, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
 import { byAisle, taken } from "../services/list";
@@ -53,6 +53,10 @@ export class PhListView extends LitElement {
       }
 
       .off .open {
+        opacity: 0.45;
+      }
+
+      .missing .photo {
         opacity: 0.45;
       }
 
@@ -125,7 +129,9 @@ export class PhListView extends LitElement {
 
     return html`
       <div>
-        <div class="row ${item.selected ? "" : "off"}">
+        <div
+          class="row ${item.selected ? "" : "off"} ${item.out_of_stock ? "missing" : ""}"
+        >
           <label class="tick">
             <input
               type="checkbox"
@@ -140,7 +146,7 @@ export class PhListView extends LitElement {
             <div class="grow">
               <div class="name">${item.name}</div>
               ${details(product, format)} ${promotionChip(product, format)}
-              ${item.swap ? html`<span class="chip">${localize("this_time")}</span>` : nothing}
+              ${item.out_of_stock ? stockChip(product, localize) : this.renderSwap(item)}
             </div>
           </button>
           ${item.selected
@@ -153,9 +159,54 @@ export class PhListView extends LitElement {
               ></ph-stepper>`
             : html`<span class="muted times">× ${quantity}</span>`}
         </div>
+        ${item.selected && item.proposal ? this.renderProposal(item, item.proposal) : nothing}
         ${item.selected && item.equivalent
           ? this.renderEquivalent(item, item.equivalent)
           : nothing}
+      </div>
+    `;
+  }
+
+  private renderSwap({ swap }: Item) {
+    const { localize } = this.ctx;
+
+    if (!swap) {
+      return nothing;
+    }
+
+    return swap.for_stock
+      ? html`<span class="chip missing">${localize("substitute")}</span>`
+      : html`<span class="chip">${localize("this_time")}</span>`;
+  }
+
+  /** Out of stock: a substitute is taken at once, the closest one is to be confirmed. */
+  private renderProposal(item: Item, proposal: NonNullable<Item["proposal"]>) {
+    const { api, busy, format, localize, open, run } = this.ctx;
+    const { product, quantity, chosen } = proposal;
+    const id = item.product_id;
+    const amount = `${quantity > 1 ? `${quantity} × ` : ""}${format.money(product.price)}`;
+
+    return html`
+      <div class="equivalent">
+        ${photo(product.image_url, "small")}
+        <div class="grow">
+          <div class="name">${product.name}</div>
+          <div class="muted one-line">
+            ${[chosen ? product.unit_quantity : localize("closest"), amount]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
+        <button
+          class="button soft"
+          ?disabled=${busy.has(id)}
+          @click=${() =>
+            chosen
+              ? run(id, () => api.takeSubstitute(id, product.id))
+              : open({ kind: "substitute", id, take: true })}
+        >
+          ${localize(chosen ? "take" : "pick")}
+        </button>
       </div>
     `;
   }

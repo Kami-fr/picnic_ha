@@ -73,6 +73,7 @@ def best_equivalent(
         if (
             product.id == usual.id
             or product.id in refused
+            or product.available is False
             or family_id not in product.families
             or product.unit != usual.unit
             or (organic and not _is_organic(product))
@@ -105,4 +106,36 @@ def compare(usual: Product, quantity: int, other: Product) -> Equivalent | None:
         quantity=count,
         saving=saving if same_amount else None,
         percent=round((1 - (other.unit_price or 0) / usual.unit_price) * 100),
+    )
+
+
+def closest(
+    usual: Product, family_id: str | None, candidates: Iterable[Product]
+) -> list[Product]:
+    """Return the products of the family, the most alike first.
+
+    Alike is about what the product is (organic or not), then how much it holds,
+    then its price per unit. Being cheaper is not asked of a substitute.
+    """
+
+    if family_id is None:
+        return []
+    held = amount(usual)
+    organic = _is_organic(usual)
+
+    def distance(product: Product) -> tuple[bool, float, float]:
+        other = amount(product) if product.unit == usual.unit else None
+        return (
+            organic and not _is_organic(product),
+            round(abs(math.log2(other / held)), 1) if other and held else math.inf,
+            product.unit_price or math.inf,
+        )
+
+    return sorted(
+        (
+            product
+            for product in candidates
+            if product.id != usual.id and family_id in product.families
+        ),
+        key=distance,
     )

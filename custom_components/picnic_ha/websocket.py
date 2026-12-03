@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 type Message = dict[str, Any]
 type Work = Callable[[Account, Message], Awaitable[Any]]
 
+#: The closest products of a family to choose a substitute from.
+MAX_CANDIDATES = 30
+
 _ID = vol.All(str, vol.Length(min=1))
 _QUANTITY = vol.All(int, vol.Range(min=1, max=MAX_QUANTITY))
 _TEXT = vol.All(str, vol.Strip, vol.Length(min=1, max=100))
@@ -121,6 +124,14 @@ async def _promotions(account: Account, message: Message) -> list[Message]:
     return [describe(account, product) for product in account.promotions]
 
 
+async def _new(account: Account, message: Message) -> Message:
+    sections, promotions = account.new_products
+    return {
+        "sections": [describe(account, product) for product in sections],
+        "promotions": [describe(account, product) for product in promotions],
+    }
+
+
 async def _add(account: Account, message: Message) -> None:
     account.async_add(message["product_id"], message["quantity"])
 
@@ -148,6 +159,24 @@ async def _undo(account: Account, message: Message) -> None:
     account.async_undo(message["product_id"])
 
 
+async def _candidates(account: Account, message: Message) -> list[Message]:
+    item = account.item(message["product_id"])
+    close = account.close_products(item)[:MAX_CANDIDATES]
+    return [describe(account, product) for product in close]
+
+
+async def _add_substitute(account: Account, message: Message) -> None:
+    account.async_add_substitute(message["product_id"], message["other_id"])
+
+
+async def _remove_substitute(account: Account, message: Message) -> None:
+    account.async_remove_substitute(message["product_id"], message["other_id"])
+
+
+async def _take_substitute(account: Account, message: Message) -> None:
+    account.async_take_substitute(message["product_id"], message["other_id"])
+
+
 async def _cart(account: Account, message: Message) -> None:
     await account.async_read_cart()
 
@@ -158,6 +187,7 @@ async def _fill(account: Account, message: Message) -> Message:
         "added": [_line(line) for line in result.added],
         "already_in_cart": [_line(line) for line in result.already_in_cart],
         "not_added": [_line(line) for line in result.not_added],
+        "out_of_stock": [_line(line) for line in result.out_of_stock],
     }
 
 
@@ -170,10 +200,12 @@ async def _slot(account: Account, message: Message) -> None:
 
 
 _PRODUCT = {vol.Required("product_id"): _ID}
+_PAIR = {**_PRODUCT, vol.Required("other_id"): _ID}
 _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
     "refresh": ({}, _refresh),
     "search": ({vol.Required("term"): _TEXT}, _search),
     "promotions": ({}, _promotions),
+    "new": ({}, _new),
     "list/add": ({**_PRODUCT, vol.Optional("quantity", default=1): _QUANTITY}, _add),
     "list/update": (
         {
@@ -194,6 +226,10 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
         _choose,
     ),
     "equivalent/undo": (_PRODUCT, _undo),
+    "substitute/candidates": (_PRODUCT, _candidates),
+    "substitute/add": (_PAIR, _add_substitute),
+    "substitute/remove": (_PAIR, _remove_substitute),
+    "substitute/take": (_PAIR, _take_substitute),
     "cart": ({}, _cart),
     "cart/fill": ({}, _fill),
     "cart/change": ({**_PRODUCT, vol.Required("change"): _CHANGE}, _change_cart),
@@ -229,6 +265,8 @@ def describe(account: Account, product: Product) -> Message:
         "unit_quantity": product.unit_quantity,
         "unit_price": product.unit_price,
         "unit": product.unit,
+        "available": product.available,
+        "new": product.is_new,
         "image_url": _image(account, product.image_id),
     }
 
@@ -239,6 +277,7 @@ def _image(account: Account, image_id: str | None) -> str | None:
 
 def _item(account: Account, item: UsualProduct) -> Message:
     swap, equivalent = item.swap, account.equivalent(item)
+    proposal = account.proposal(item)
     # What the list itself remembers, for a product no page shows any more.
     usual = account.product(item.product_id) or Product(
         item.product_id,
@@ -257,6 +296,7 @@ def _item(account: Account, item: UsualProduct) -> Message:
         "product": describe(account, usual),
         "swap": {
             "quantity": swap.quantity,
+            "for_stock": swap.for_stock,
             "product": describe(
                 account,
                 account.product(swap.product_id)
@@ -273,6 +313,18 @@ def _item(account: Account, item: UsualProduct) -> Message:
         if swap
         else None,
         "equivalent": _equivalent(account, equivalent) if equivalent else None,
+        "out_of_stock": account.is_out_of_stock(item),
+        "substitutes": [
+            describe(account, account.substitute_product(substitute))
+            for substitute in item.substitutes
+        ],
+        "proposal": {
+            "product": describe(account, proposal.product),
+            "quantity": proposal.quantity,
+            "chosen": proposal.chosen,
+        }
+        if proposal
+        else None,
     }
 
 

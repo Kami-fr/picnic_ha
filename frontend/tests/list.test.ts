@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Formatter } from "../src/services/format";
 import {
+  buyableItems,
   byAisle,
   chosenSlot,
   cheaperOnPromotion,
@@ -25,6 +26,8 @@ function product(id: string, price: number | null, more: Partial<Product> = {}):
     unit_quantity: null,
     unit_price: null,
     unit: null,
+    available: null,
+    new: false,
     image_url: null,
     ...more,
   };
@@ -40,6 +43,9 @@ function item(id: string, price: number | null, more: Partial<Item> = {}): Item 
     product: product(id, price),
     swap: null,
     equivalent: null,
+    out_of_stock: false,
+    substitutes: [],
+    proposal: null,
     ...more,
   };
 }
@@ -64,10 +70,23 @@ describe("the list", () => {
       listTotal([
         item("milk", 109, { quantity: 2 }),
         item("eggs", 375, { selected: false }),
-        item("coffee", 429, { swap: { quantity: 1, product: product("other", 342) } }),
+        item("coffee", 429, {
+          swap: { quantity: 1, product: product("other", 342), for_stock: false },
+        }),
         item("unknown", null),
       ]),
     ).toBe(218 + 342);
+  });
+
+  it("leaves out what is out of stock", () => {
+    const items = [
+      item("milk", 109),
+      item("yogurt", 175, { out_of_stock: true }),
+      item("eggs", 375, { selected: false }),
+    ];
+
+    expect(buyableItems(items).map((found) => found.name)).toEqual(["milk"]);
+    expect(listTotal(items)).toBe(109);
   });
 
   it("follows the order of the shop, strays last", () => {

@@ -106,12 +106,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 "added": [_line(line) for line in result.added],
                 "already_in_cart": [_line(line) for line in result.already_in_cart],
                 "not_added": [_line(line) for line in result.not_added],
+                "out_of_stock": [_line(line) for line in result.out_of_stock],
                 "total_count": result.cart.total_count,
                 "total_price": _money(result.cart.total_price),
             }
-        if result.not_added:
+        if missing := [*result.not_added, *result.out_of_stock]:
             # Nobody reads the answer: a missing product must not go unnoticed.
-            names = ", ".join(line.name for line in result.not_added)
+            names = ", ".join(line.name for line in missing)
             raise _error("not_added", products=names)
         return None
 
@@ -172,6 +173,7 @@ def _product(client: PicnicClient, product: Product) -> dict[str, Any]:
         "price": _money(product.price),
         "unit_quantity": product.unit_quantity,
         "max_count": product.max_count,
+        "available": product.available,
         "image_url": client.image_url(product.image_id) if product.image_id else None,
     }
 

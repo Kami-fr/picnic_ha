@@ -6,6 +6,8 @@ import type { State } from "./types";
 export type Dialog =
   | { kind: "item"; id: string }
   | { kind: "equivalent"; id: string }
+  /** `take`: buy the one chosen this time too. */
+  | { kind: "substitute"; id: string; take: boolean }
   | { kind: "slot" };
 
 /**

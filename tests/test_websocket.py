@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from dataclasses import replace
 import json
 import logging
 from pathlib import Path
@@ -161,6 +162,7 @@ async def test_fill_says_what_happened(panel: Panel) -> None:
         "added": [{"id": "s1", "name": "Café", "quantity": 1}],
         "already_in_cart": [{"id": "s3", "name": "Thé", "quantity": 2}],
         "not_added": [],
+        "out_of_stock": [],
     }
 
 
@@ -255,3 +257,48 @@ async def test_bad_input_goes_nowhere(
     assert (await panel.send(kind, **fields))["error"]["code"] == "invalid_format"
     assert panel.account.client.terms == []
     assert panel.account.client.sent == []
+
+
+async def test_substitutes(panel: Panel) -> None:
+    panel.account.client.stock = {"s1": False}
+    await panel.send("subscribe")
+    await panel.send("refresh")
+
+    item = panel.states()[-1]["items"][0]
+    assert item["out_of_stock"] is True
+    assert (item["proposal"]["product"]["id"], item["proposal"]["chosen"]) == (
+        "s2",
+        False,
+    )
+    found = (await panel.send("substitute/candidates", product_id="s1"))["result"]
+    assert [one["id"] for one in found] == ["s2"]
+
+    pair = {"product_id": "s1", "other_id": "s2"}
+    assert (await panel.send("substitute/add", **pair))["success"]
+    item = panel.states()[-1]["items"][0]
+    assert [one["id"] for one in item["substitutes"]] == ["s2"]
+    assert item["proposal"]["chosen"] is True
+
+    assert (await panel.send("substitute/take", **pair))["success"]
+    item = panel.states()[-1]["items"][0]
+    assert (item["swap"]["product"]["id"], item["swap"]["for_stock"]) == ("s2", True)
+    assert (item["out_of_stock"], item["proposal"]) == (False, None)
+
+    assert (await panel.send("substitute/remove", **pair))["success"]
+    assert panel.states()[-1]["items"][0]["substitutes"] == []
+
+
+async def test_new_products(panel: Panel) -> None:
+    client = panel.account.client
+    client.sections["20"].append(product("s4", "Nouveau café", 500, 20.0, is_new=True))
+    client.promotions = [
+        replace(product("s8", "Fusilli", 185, 3.7, is_new=True), families=()),
+        product("s9", "Penne", 185, 3.7),
+    ]
+    await panel.send("refresh")
+
+    found = (await panel.send("new"))["result"]
+
+    assert [one["id"] for one in found["sections"]] == ["s4"]
+    assert [one["id"] for one in found["promotions"]] == ["s8"]
+    assert found["promotions"][0]["new"] is True

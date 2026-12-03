@@ -1,4 +1,4 @@
-import type { Choice, FillResult, HomeAssistant, Product, State } from "../types";
+import type { Choice, FillResult, HomeAssistant, NewProducts, Product, State } from "../types";
 
 /** Typed client for the integration's WebSocket commands. */
 export class PicnicApi {
@@ -19,6 +19,8 @@ export class PicnicApi {
 
   public promotions = () => this.send<Product[]>("promotions");
 
+  public newProducts = () => this.send<NewProducts>("new");
+
   public search = (term: string) => this.send<Product[]>("search", { term });
 
   public add = (product_id: string) => this.send<void>("list/add", { product_id });
@@ -34,6 +36,19 @@ export class PicnicApi {
     this.send<void>("equivalent/choose", { product_id, equivalent_id, choice });
 
   public undo = (product_id: string) => this.send<void>("equivalent/undo", { product_id });
+
+  /** The closest products of its family. */
+  public candidates = (product_id: string) =>
+    this.send<Product[]>("substitute/candidates", { product_id });
+
+  public addSubstitute = (product_id: string, other_id: string) =>
+    this.send<void>("substitute/add", { product_id, other_id });
+
+  public removeSubstitute = (product_id: string, other_id: string) =>
+    this.send<void>("substitute/remove", { product_id, other_id });
+
+  public takeSubstitute = (product_id: string, other_id: string) =>
+    this.send<void>("substitute/take", { product_id, other_id });
 
   public changeCart = (product_id: string, change: number) =>
     this.send<void>("cart/change", { product_id, change });

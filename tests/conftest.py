@@ -12,6 +12,7 @@ committed.
 from __future__ import annotations
 
 from collections.abc import Coroutine
+from dataclasses import replace
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -255,6 +256,7 @@ class FakeCartClient(PicnicClient):
         self.promotions: list[Product] = []
         self.sections: dict[str, list[Product]] = {}
         self.places: dict[str, Place] = {}
+        self.stock: dict[str, bool] = {}
         self.pages: list[str] = []
         self.slot: str | None = None
         self.error: Exception | None = None
@@ -265,7 +267,13 @@ class FakeCartClient(PicnicClient):
         self.terms.append(term)
         if self.error is not None:
             raise self.error
-        return self.products
+        # A section page never tells the stock, a search always does.
+        return self.products + [
+            replace(found, available=self.stock.get(found.id, True))
+            for section in self.sections.values()
+            for found in section
+            if found.name == term
+        ]
 
     async def get_cart(self) -> Cart:
         """Return the cart as it stands."""

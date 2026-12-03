@@ -76,6 +76,7 @@ async def test_search_returns_products_ready_for_a_script(home) -> None:
         "price": 1.09,
         "unit_quantity": "6 x 1 L",
         "max_count": 2,
+        "available": None,
         "image_url": "https://storefront-prod.fr.picnicinternational.com"
         "/static/images/image-s1000001/medium.png",
     }
@@ -106,6 +107,7 @@ async def test_search_keeps_what_picnic_leaves_out_empty(home) -> None:
             "price": None,
             "unit_quantity": None,
             "max_count": None,
+            "available": None,
             "image_url": None,
         }
     ]
@@ -200,6 +202,7 @@ async def test_fill_cart_with_every_usual_product(home) -> None:
         "added": [{"id": "s1", "name": "Lait", "quantity": 2}],
         "already_in_cart": [{"id": "s2", "name": "Œufs", "quantity": 1}],
         "not_added": [],
+        "out_of_stock": [],
         "total_count": 3,
         "total_price": 3.0,
     }

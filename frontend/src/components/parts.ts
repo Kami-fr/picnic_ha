@@ -1,6 +1,7 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 
 import type { Formatter } from "../services/format";
+import type { Localizer } from "../services/localize";
 import type { Product } from "../types";
 
 /** A Material Design icon, drawn from its path. */
@@ -44,4 +45,14 @@ export function promotionChip(
   const text = product.promotion === null ? null : format.promotion(product);
 
   return text === null ? nothing : html`<span class="chip">${text}</span>`;
+}
+
+export function newChip(product: Product, localize: Localizer): TemplateResult | typeof nothing {
+  return product.new ? html`<span class="chip">${localize("new_product")}</span>` : nothing;
+}
+
+export function stockChip(product: Product, localize: Localizer): TemplateResult | typeof nothing {
+  return product.available === false
+    ? html`<span class="chip missing">${localize("out_of_stock")}</span>`
+    : nothing;
 }

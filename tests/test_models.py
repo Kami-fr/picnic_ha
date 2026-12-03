@@ -200,3 +200,32 @@ def test_a_gift_is_free_and_cannot_be_changed() -> None:
     assert (milk.price, milk.promotion, milk.fixed) == (109, None, False)
     assert (gift.price, gift.promotion, gift.fixed) == (0, "Gratuit", True)
     assert gift.quantity == 3
+
+
+def test_only_the_results_of_a_search_tell_the_stock() -> None:
+    page = search_answer()
+    page["body"]["state"] = {
+        "sellingUnitIdsByFacetIds": {
+            "availability.AVAILABLE": ["s1000003"],
+            "availability.SHORT_TERM_UNAVAILABLE": ["s1000001", 4],
+            "brand.Candia": ["s1000003"],
+            "availability.BROKEN": None,
+        }
+    }
+
+    assert [one.available for one in products_from_page(page)] == [False, True]
+    assert [one.available for one in products_from_page(search_answer())] == [
+        None,
+        None,
+    ]
+
+
+def test_a_new_product_wears_its_label() -> None:
+    new = framed_tile("s1", "Nouveau riche", 100, "1 kg")
+    new["pml"]["component"]["children"].append(
+        {"type": "RICH_TEXT", "markdown": "#(#FFFFFF)Nouveau#(#FFFFFF)"}
+    )
+    # A name that starts with the word is not the label.
+    old = framed_tile("s2", "Nouveau monde", 100, "1 kg")
+
+    assert [one.is_new for one in products_from_page([new, old])] == [True, False]
