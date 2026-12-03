@@ -1,0 +1,63 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Compte Picnic",
+        "description": "Connectez-vous avec le compte de l'application Picnic. Seul un jeton de session est conservé, jamais le mot de passe.",
+        "data": {
+          "username": "E-mail",
+          "password": "Mot de passe",
+          "country_code": "Pays"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Se reconnecter à Picnic",
+        "description": "Picnic n'accepte plus la session de {username}. Saisissez à nouveau le mot de passe.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      },
+      "channel": {
+        "title": "Validation en deux étapes",
+        "description": "Picnic envoie un code pour confirmer que c'est bien vous. Où l'envoyer ?",
+        "data": {
+          "channel": "Envoyer le code par"
+        }
+      },
+      "code": {
+        "title": "Validation en deux étapes",
+        "description": "Saisissez le code que Picnic vient d'envoyer.",
+        "data": {
+          "code": "Code"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "E-mail ou mot de passe incorrect.",
+      "invalid_code": "Picnic a refusé ce code. Vérifiez-le, ou recommencez pour en recevoir un nouveau.",
+      "cannot_connect": "Impossible de joindre Picnic. Réessayez dans un instant.",
+      "rate_limited": "Picnic demande de ralentir. Attendez quelques minutes avant de réessayer.",
+      "unknown": "Erreur inattendue. Le journal donne les détails."
+    },
+    "abort": {
+      "already_configured": "Ce compte Picnic est déjà configuré.",
+      "reauth_successful": "Reconnexion réussie.",
+      "wrong_account": "Ce compte Picnic n'est pas celui configuré ici."
+    }
+  },
+  "selector": {
+    "country": {
+      "options": {
+        "fr": "France",
+        "nl": "Pays-Bas",
+        "de": "Allemagne"
+      }
+    },
+    "channel": {
+      "options": {
+        "sms": "SMS",
+        "email": "E-mail"
+      }
+    }
+  }
+}

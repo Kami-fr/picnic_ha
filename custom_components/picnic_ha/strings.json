@@ -1,0 +1,63 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Picnic account",
+        "description": "Sign in with the account you use in the Picnic app. Only a session token is kept, never the password.",
+        "data": {
+          "username": "Email",
+          "password": "Password",
+          "country_code": "Country"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Picnic again",
+        "description": "Picnic no longer accepts the session of {username}. Enter the password again.",
+        "data": {
+          "password": "Password"
+        }
+      },
+      "channel": {
+        "title": "Two-step verification",
+        "description": "Picnic sends a code to confirm it is you. Where should it go?",
+        "data": {
+          "channel": "Send the code by"
+        }
+      },
+      "code": {
+        "title": "Two-step verification",
+        "description": "Enter the code Picnic just sent.",
+        "data": {
+          "code": "Code"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Wrong email or password.",
+      "invalid_code": "Picnic refused this code. Check it, or start again to get a new one.",
+      "cannot_connect": "Picnic could not be reached. Try again in a moment.",
+      "rate_limited": "Picnic asks to slow down. Wait a few minutes before trying again.",
+      "unknown": "Something unexpected happened. The log has the details."
+    },
+    "abort": {
+      "already_configured": "This Picnic account is already set up.",
+      "reauth_successful": "Signed in again.",
+      "wrong_account": "This is a different Picnic account from the one set up here."
+    }
+  },
+  "selector": {
+    "country": {
+      "options": {
+        "fr": "France",
+        "nl": "Netherlands",
+        "de": "Germany"
+      }
+    },
+    "channel": {
+      "options": {
+        "sms": "SMS",
+        "email": "Email"
+      }
+    }
+  }
+}
