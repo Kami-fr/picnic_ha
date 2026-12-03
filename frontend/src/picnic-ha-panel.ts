@@ -9,7 +9,7 @@ import "./dialogs/ph-item-dialog";
 import "./dialogs/ph-slot-dialog";
 import { PicnicApi } from "./services/api";
 import { Formatter } from "./services/format";
-import { listTotal, selectedItems, selectedSlot } from "./services/list";
+import { chosenSlot, listTotal, selectedItems, selectedSlot } from "./services/list";
 import { counted, errorText, localizer, type Localizer } from "./services/localize";
 import { sharedStyles } from "./styles";
 import type { FillResult, HomeAssistant, State } from "./types";
@@ -469,7 +469,7 @@ export class PicnicHaPanel extends LitElement {
   }
 
   private renderDelivery() {
-    const slot = selectedSlot(this.data!);
+    const slot = chosenSlot(this.data!);
     const cutOff = slot?.cut_off;
 
     return html`

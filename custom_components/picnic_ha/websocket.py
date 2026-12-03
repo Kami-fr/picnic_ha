@@ -305,6 +305,7 @@ def _describe_cart(account: Account, cart: Cart) -> Message:
             described for slot in cart.slots if (described := _describe_slot(slot))
         ],
         "selected_slot_id": cart.selected_slot_id,
+        "slot_chosen": cart.slot_chosen,
     }
 
 

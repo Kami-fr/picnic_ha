@@ -34,6 +34,8 @@ def test_cart_reads_totals_articles_and_slots() -> None:
     assert cart.articles[0].image_id == "image-s1000001"
     assert [s.slot_id for s in cart.slots] == ["slot-a", "slot-b"]
     assert cart.selected_slot_id == "slot-b"
+    # Put forward by Picnic, not chosen.
+    assert (cart.slot_chosen, cart.chosen_slot) == (False, None)
 
 
 def test_cart_quantity_prefers_the_basket_overrides() -> None:

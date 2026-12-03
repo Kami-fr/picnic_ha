@@ -66,6 +66,8 @@ export interface Cart {
   articles: Article[];
   slots: Slot[];
   selected_slot_id: string | null;
+  /** Picnic puts a slot forward until somebody chooses one. */
+  slot_chosen: boolean;
 }
 
 export interface State {

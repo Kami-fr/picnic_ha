@@ -45,6 +45,21 @@
       "wrong_account": "Ce compte Picnic n'est pas celui configuré ici."
     }
   },
+  "entity": {
+    "calendar": {
+      "delivery": {
+        "name": "Livraison",
+        "state_attributes": {
+          "message": {
+            "state": {
+              "delivery": "Livraison Picnic",
+              "last_call": "Dernière heure pour commander chez Picnic"
+            }
+          }
+        }
+      }
+    }
+  },
   "services": {
     "fill_cart": {
       "name": "Remplir le panier",

@@ -69,8 +69,13 @@ export function cheaperOnPromotion(items: Item[]): Item[] {
   return items.filter((item) => item.equivalent?.product.promotion != null);
 }
 
+/** The slot the cart is on, chosen or only put forward by Picnic. */
 export function selectedSlot(state: State): Slot | undefined {
   return state.cart?.slots.find((slot) => slot.id === state.cart?.selected_slot_id);
+}
+
+export function chosenSlot(state: State): Slot | undefined {
+  return state.cart?.slot_chosen ? selectedSlot(state) : undefined;
 }
 
 export interface Day {

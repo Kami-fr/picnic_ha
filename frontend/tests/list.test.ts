@@ -3,14 +3,16 @@ import { describe, expect, it } from "vitest";
 import { Formatter } from "../src/services/format";
 import {
   byAisle,
+  chosenSlot,
   cheaperOnPromotion,
   listTotal,
   onPromotion,
   priceOf,
+  selectedSlot,
   slotDays,
 } from "../src/services/list";
 import { LANGUAGES, counted, errorText, localizer } from "../src/services/localize";
-import type { Item, Product, Slot } from "../src/types";
+import type { Item, Product, Slot, State } from "../src/types";
 
 function product(id: string, price: number | null, more: Partial<Product> = {}): Product {
   return {
@@ -151,6 +153,31 @@ describe("formats", () => {
       ["2026-12-08", ["a", "b"]],
       ["2026-12-09", ["c"]],
     ]);
+  });
+});
+
+describe("the slot", () => {
+  it("is not chosen when Picnic only puts it forward", () => {
+    const found = slot("a", "2026-12-08T19:50:00+01:00", "2026-12-08T20:50:00+01:00");
+    const state = (slot_chosen: boolean): State => ({
+      items: [],
+      aisles: [],
+      refreshed_at: null,
+      refreshing: false,
+      cart: {
+        total_count: 0,
+        total_price: 0,
+        total_savings: 0,
+        articles: [],
+        slots: [found],
+        selected_slot_id: "a",
+        slot_chosen,
+      },
+    });
+
+    expect(selectedSlot(state(false))).toBe(found);
+    expect(chosenSlot(state(false))).toBeUndefined();
+    expect(chosenSlot(state(true))).toBe(found);
   });
 });
 

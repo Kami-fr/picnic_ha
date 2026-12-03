@@ -20,10 +20,11 @@ COUNTRY_CODES: Final = ["fr", "nl", "de"]
 #: How many of one product the list and the actions accept.
 MAX_QUANTITY: Final = 99
 
-#: The sidebar entry, named as the device is.
-PANEL_TITLE: Final = "Picnic HA"
+#: Not "Picnic": the built-in integration's entity ids start with that.
+DEVICE_NAME: Final = "Picnic HA"
+
+PANEL_TITLE: Final = DEVICE_NAME
 PANEL_ICON: Final = "mdi:basket"
 PANEL_URL: Final = "picnic-ha"
 
-#: None yet: the entities come with the next steps of the roadmap.
-PLATFORMS: Final[list[Platform]] = []
+PLATFORMS: Final = [Platform.CALENDAR]

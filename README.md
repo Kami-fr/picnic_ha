@@ -5,8 +5,8 @@ grocery delivery service. It goes further than the built-in `picnic`
 integration: choose the right product when searching, fill the cart from a
 usual shopping list, follow purchase history, and see delivery slots.
 
-> **Status: early development.** The panel, the usual list and the two actions
-> work; no entity yet. The API was checked on a real French account first
+> **Status: early development.** The panel, the usual list, the calendar and the
+> two actions work. The API was checked on a real French account first
 > (`docs/probe.md`).
 
 ## Installation
@@ -44,6 +44,13 @@ several units ("2+1 free") are shown, but not counted in the comparison.
 
 Prices, promotions and aisles are read once a day, one page at a time, and
 whenever *Read the prices again* is pressed in the menu.
+
+## The calendar
+
+`calendar.picnic_ha_delivery` (its name follows the language of the house)
+holds two events once a slot is chosen: the delivery, and the last hour to
+order for it, to be reminded by an automation. The cart is read every hour, so
+a slot chosen in the Picnic app shows up too.
 
 ## Actions
 
@@ -94,9 +101,8 @@ and `not_added`, with the cart's `total_count` and `total_price`. Without
 
 ## Planned features
 
-1. The chosen delivery and the last hour to order, in a calendar.
-2. Purchase history: last purchase and purchase frequency sensors.
-3. An event entity for the steps of a delivery.
+1. Purchase history: last purchase and purchase frequency sensors.
+2. An event entity for the steps of a delivery.
 
 Placing the order and paying stay in the Picnic app.
 

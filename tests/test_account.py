@@ -138,16 +138,22 @@ async def test_start_reads_the_prices_once_a_day(account: Account, entry: Any) -
 
 
 async def test_a_failure_is_not_tried_again_the_same_day(
-    account: Account, entry: Any
+    account: Account, entry: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    account.client.error = PicnicRateLimitedError("60")
+    async def busy() -> None:
+        account.client.pages.append("promotions")
+        raise PicnicRateLimitedError("60")
+
+    monkeypatch.setattr(account.client, "get_promotions", busy)
 
     for _ in range(2):
         stop = account.async_start()
         await settle(entry)
         stop()
 
-    assert account.client.pages == ["aisles"]
+    assert account.client.pages == ["aisles", "promotions"]
+    # The cart is another matter: it is read every time.
+    assert account.cart is not None
 
 
 async def test_an_expired_session_asks_to_sign_in_again(

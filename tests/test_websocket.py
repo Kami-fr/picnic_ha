@@ -177,7 +177,7 @@ async def test_the_cart_and_its_slots(panel: Panel) -> None:
     cart = panel.states()[-1]["cart"]
     assert (cart["total_count"], cart["total_price"]) == (3, 443)
     assert [article["quantity"] for article in cart["articles"]] == [2, 3]
-    assert cart["selected_slot_id"] == "slot-b"
+    assert (cart["selected_slot_id"], cart["slot_chosen"]) == ("slot-b", False)
     assert cart["slots"][0] == {
         "id": "slot-a",
         "start": "2026-12-04T19:50:00+01:00",

@@ -45,6 +45,21 @@
       "wrong_account": "This is a different Picnic account from the one set up here."
     }
   },
+  "entity": {
+    "calendar": {
+      "delivery": {
+        "name": "Delivery",
+        "state_attributes": {
+          "message": {
+            "state": {
+              "delivery": "Picnic delivery",
+              "last_call": "Last hour to order from Picnic"
+            }
+          }
+        }
+      }
+    }
+  },
   "services": {
     "fill_cart": {
       "name": "Fill the cart",

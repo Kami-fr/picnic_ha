@@ -349,6 +349,18 @@ class Cart:
     articles: list[CartArticle] = field(default_factory=list)
     slots: list[DeliverySlot] = field(default_factory=list)
     selected_slot_id: str | None = None
+    #: Picnic puts a slot forward until somebody chooses one.
+    slot_chosen: bool = False
+
+    @property
+    def chosen_slot(self) -> DeliverySlot | None:
+        """Return the slot somebody chose, not the one Picnic puts forward."""
+
+        if not self.slot_chosen:
+            return None
+        return next(
+            (slot for slot in self.slots if slot.slot_id == self.selected_slot_id), None
+        )
 
     def quantity_of(self, product_id: str) -> int:
         """Return how many of a product the cart holds."""
@@ -402,6 +414,8 @@ class Cart:
             selected_slot_id=_str(selected.get("slot_id"))
             if isinstance(selected, dict)
             else None,
+            slot_chosen=isinstance(selected, dict)
+            and selected.get("state") == "EXPLICIT",
         )
 
 

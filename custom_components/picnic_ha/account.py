@@ -37,7 +37,8 @@ SAVE_DELAY = 2
 #: Prices are read once a day. A reading that failed waits for the next day too,
 #: or for somebody to ask: nothing here insists on its own.
 REFRESH_EVERY = timedelta(hours=24)
-CHECK_EVERY = timedelta(hours=1)
+#: The cart changes in the Picnic app too.
+CART_EVERY = timedelta(hours=1)
 
 ONCE = "once"
 ALWAYS = "always"
@@ -96,19 +97,15 @@ class Account:
 
     @callback
     def async_start(self) -> CALLBACK_TYPE:
-        """Read the prices now if they are old, then every day."""
+        """Read the cart now and every hour, and the prices once a day."""
 
         @callback
-        def check(now: datetime | None = None) -> None:
-            if (
-                self._attempted_at is None
-                or dt_util.utcnow() - self._attempted_at >= REFRESH_EVERY
-            ):
-                self._in_background(self._async_refresh_quietly(), "prices")
+        def poll(now: datetime | None = None) -> None:
+            self._in_background(self._async_poll(), "poll")
 
-        check()
+        poll()
         return async_track_time_interval(
-            self._hass, check, CHECK_EVERY, cancel_on_shutdown=True
+            self._hass, poll, CART_EVERY, cancel_on_shutdown=True
         )
 
     async def async_unload(self) -> None:
@@ -229,13 +226,18 @@ class Account:
             self._list_changed()
             await self._async_save_catalogue()
 
-    async def _async_refresh_quietly(self) -> None:
+    async def _async_poll(self) -> None:
         try:
-            await self.async_refresh()
+            await self.async_read_cart()
+            if (
+                self._attempted_at is None
+                or dt_util.utcnow() - self._attempted_at >= REFRESH_EVERY
+            ):
+                await self.async_refresh()
         except PicnicAuthError:
             self._entry.async_start_reauth(self._hass)
         except PicnicError as err:
-            _LOGGER.warning("Could not read the prices at Picnic today: %s", err)
+            _LOGGER.warning("Could not read the cart or the prices: %s", err)
 
     def _keep_what_was_not_read(
         self, products: dict[str, Product], sections: set[str | None]

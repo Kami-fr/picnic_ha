@@ -72,7 +72,7 @@ First run on a French account with two-factor authentication, no delivery yet.
 | `2fa/generate` (SMS) | 204, empty; the SMS arrives |
 | `2fa/verify` | 204, empty, a new token in `x-picnic-auth` |
 | `user` | 200, JSON; keys `address`, `completed_deliveries`, `customer_type`, `feature_toggles`, `household_details`… |
-| `cart` | 200, JSON (`type: ORDER`): `items` (lines of `ORDER_ARTICLE`), `total_count`, `total_price` and `checkout_total_price` in cents (after discounts), `total_savings`, `delivery_slots`, `selected_slot`, `basket_sections`, `state_token` |
+| `cart` | 200, JSON (`type: ORDER`): `items` (lines of `ORDER_ARTICLE`), `total_count`, `total_price` and `checkout_total_price` in cents (after discounts), `total_savings`, `delivery_slots`, `selected_slot` (`state`: `IMPLICIT` when Picnic puts it forward, `EXPLICIT` once chosen), `basket_sections`, `state_token` |
 | slots in the cart | 44 slots over two weeks: `slot_id`, `window_start`, `window_end`, `cut_off_time` (ISO 8601 with offset), `is_available`, `minimum_order_value` (cents) |
 | `/cart/delivery_slots` | 200, JSON: still answers |
 | `deliveries/summary` | 200, `[]` with or without `CURRENT`: the account has no delivery yet, history still to check |

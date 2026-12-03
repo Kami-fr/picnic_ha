@@ -1,4 +1,11 @@
 {
+  "entity": {
+    "calendar": {
+      "delivery": {
+        "default": "mdi:truck-delivery"
+      }
+    }
+  },
   "services": {
     "fill_cart": {
       "service": "mdi:cart-arrow-down"

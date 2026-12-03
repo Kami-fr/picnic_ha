@@ -3,7 +3,7 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import "../components/ph-dialog";
 import type { Context } from "../context";
-import { selectedSlot, slotDays } from "../services/list";
+import { chosenSlot, selectedSlot, slotDays } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { Slot } from "../types";
 
@@ -12,7 +12,7 @@ import type { Slot } from "../types";
 export class PhSlotDialog extends LitElement {
   @property({ attribute: false }) public ctx!: Context;
 
-  /** The day looked at; the one of the chosen slot to begin with. */
+  /** The day looked at; the one of the cart's slot to begin with. */
   @state() private day?: string;
 
   public static styles = [
@@ -91,11 +91,12 @@ export class PhSlotDialog extends LitElement {
 
   protected render() {
     const { format, localize, state } = this.ctx;
-    const chosen = selectedSlot(state);
+    const chosen = chosenSlot(state);
+    const current = selectedSlot(state);
     const days = slotDays(state.cart?.slots ?? [], format);
     const shown =
       days.find((day) => day.key === this.day) ??
-      days.find((day) => day.slots.some((slot) => slot.id === chosen?.id)) ??
+      days.find((day) => day.slots.some((slot) => slot.id === current?.id)) ??
       days[0];
 
     return html`
