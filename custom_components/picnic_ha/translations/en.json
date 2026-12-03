@@ -45,6 +45,40 @@
       "wrong_account": "This is a different Picnic account from the one set up here."
     }
   },
+  "services": {
+    "search": {
+      "name": "Search products",
+      "description": "Searches the Picnic catalogue and returns the matching products, best match first, with the id needed to add one to the cart.",
+      "fields": {
+        "term": {
+          "name": "Search term",
+          "description": "What to look for, as in the search bar of the app."
+        },
+        "limit": {
+          "name": "Number of products",
+          "description": "How many products to return at most."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Picnic account to search with. Only needed if several are set up."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Picnic no longer accepts this session. Sign in again from the integration's page."
+    },
+    "rate_limited": {
+      "message": "Picnic asks to slow down. Wait a few minutes before trying again."
+    },
+    "cannot_connect": {
+      "message": "Picnic could not be reached. Try again in a moment."
+    },
+    "unexpected_answer": {
+      "message": "Picnic gave an unexpected answer: {error}"
+    }
+  },
   "selector": {
     "country": {
       "options": {

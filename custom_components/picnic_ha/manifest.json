@@ -1,6 +1,9 @@
 {
   "domain": "picnic_ha",
   "name": "Picnic HA (unofficial)",
+  "categories": [
+    "productivity_information.shopping_groceries"
+  ],
   "codeowners": [
     "@Kami-fr"
   ],

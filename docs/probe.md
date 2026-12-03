@@ -88,6 +88,9 @@ Writing calls, checked the same evening; the cart and its slot were left as they
 | `slot-set` | 200, the whole cart with the new `selected_slot`; choosing the previous slot again works the same way |
 | `gtin` | `picnic.app/fr/qr/gtin/<gtin>` answers 301 to `gtin-resolver-prod.fr.picnicinternational.com`, which answers 302 to `picnic.app/link/store/storefront/product-detail;id=<product id>`; no login needed |
 
+Product pictures (2026-12-03): `/static/images/<image_id>/medium.png` on the storefront host, without `/api/15`,
+answers 200 `image/png` without logging in.
+
 Not checked yet: delivery detail and history (the account has no delivery yet), the aisles of the purchases page.
 
 ## Endpoints

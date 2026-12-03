@@ -45,6 +45,40 @@
       "wrong_account": "Ce compte Picnic n'est pas celui configuré ici."
     }
   },
+  "services": {
+    "search": {
+      "name": "Rechercher des produits",
+      "description": "Cherche dans le catalogue Picnic et renvoie les produits trouvés, le plus pertinent en premier, avec l'identifiant qui sert à les ajouter au panier.",
+      "fields": {
+        "term": {
+          "name": "Recherche",
+          "description": "Ce qu'il faut chercher, comme dans la barre de recherche de l'application."
+        },
+        "limit": {
+          "name": "Nombre de produits",
+          "description": "Le nombre maximal de produits à renvoyer."
+        },
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Le compte Picnic à utiliser. Utile seulement s'il y en a plusieurs."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Picnic n'accepte plus cette session. Reconnectez-vous depuis la page de l'intégration."
+    },
+    "rate_limited": {
+      "message": "Picnic demande de ralentir. Attendez quelques minutes avant de réessayer."
+    },
+    "cannot_connect": {
+      "message": "Impossible de joindre Picnic. Réessayez dans un instant."
+    },
+    "unexpected_answer": {
+      "message": "Picnic a donné une réponse inattendue : {error}"
+    }
+  },
   "selector": {
     "country": {
       "options": {

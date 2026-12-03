@@ -1,0 +1,7 @@
+{
+  "services": {
+    "search": {
+      "service": "mdi:magnify"
+    }
+  }
+}

@@ -26,6 +26,11 @@ from .models import Cart, DeliverySummary, Product, products_from_page
 API_VERSION = "15"
 BASE_URL = "https://storefront-prod.{country}.picnicinternational.com/api/{version}"
 APP_URL = "https://picnic.app/{country}"
+#: Product pictures, readable without logging in.
+IMAGE_URL = (
+    "https://storefront-prod.{country}.picnicinternational.com"
+    "/static/images/{image_id}/medium.png"
+)
 CLIENT_ID = 30100
 # The app's identity, as the two maintained libraries send it.
 AGENT = "30100;1.252.0-15626;"
@@ -321,6 +326,11 @@ class PicnicClient:
             "GET", f"/pages/search-page-results?search_term={quote(term)}"
         )
         return products_from_page(answer.data)
+
+    def image_url(self, image_id: str) -> str:
+        """Return the address of a product picture; nothing is sent."""
+
+        return IMAGE_URL.format(country=self._country, image_id=quote(image_id))
 
     async def product_id_from_gtin(self, gtin: str) -> str | None:
         """Follow the app's barcode link until it names a product."""
