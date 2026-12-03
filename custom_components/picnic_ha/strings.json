@@ -46,6 +46,24 @@
     }
   },
   "services": {
+    "fill_cart": {
+      "name": "Fill the cart",
+      "description": "Brings the usual products up to their usual quantity in the Picnic cart. What is already there is not added again. The order itself stays in the app.",
+      "fields": {
+        "items": {
+          "name": "Products",
+          "description": "Names of usual products, or product ids. All the usual products if left out."
+        },
+        "quantity": {
+          "name": "Quantity",
+          "description": "How many of each the cart should hold, instead of the usual quantity."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Picnic account to use. Only needed if several are set up."
+        }
+      }
+    },
     "search": {
       "name": "Search products",
       "description": "Searches the Picnic catalogue and returns the matching products, best match first, with the id needed to add one to the cart.",
@@ -77,6 +95,15 @@
     },
     "unexpected_answer": {
       "message": "Picnic gave an unexpected answer: {error}"
+    },
+    "no_usual_products": {
+      "message": "No product is ticked in the list. Open the Picnic HA panel in the sidebar."
+    },
+    "unknown_items": {
+      "message": "Not among the usual products: {items}"
+    },
+    "not_added": {
+      "message": "Picnic did not add everything. Missing: {products}"
     }
   },
   "selector": {

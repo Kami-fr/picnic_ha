@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+import json
+
+import pytest
 
 from custom_components.picnic_ha.models import (
+    Aisle,
     Cart,
     DeliverySlot,
     DeliverySummary,
+    Place,
+    Product,
+    aisles_from_page,
+    place_from_page,
     products_from_page,
 )
 
-from .conftest import cart_answer, search_answer
+from .conftest import cart_answer, framed_tile, search_answer
 
 
 def test_cart_reads_totals_articles_and_slots() -> None:
@@ -92,3 +101,84 @@ def test_delivery_summary() -> None:
     assert summary.window_start is not None
     assert summary.window_end is None
     assert DeliverySummary.from_api("?") == DeliverySummary(None, None, None, None)
+
+
+def test_what_is_written_around_a_tile_belongs_to_it() -> None:
+    page = {
+        "children": [
+            {"type": "RICH_TEXT", "markdown": "€9.99/kg"},
+            framed_tile(
+                "s1",
+                "Café",
+                342,
+                "250 g",
+                unit_price="€13.68/kg",
+                promotion={"promotion_label": "-30%", "strikethrough_price": 489},
+                family="7207",
+            ),
+            framed_tile("s2", "Œufs", 375, "10 œufs", unit_price="€0,38/unité"),
+            framed_tile("s3", "Yaourts", 175, "4 x 125 g"),
+        ]
+    }
+
+    coffee, eggs, yoghurt = products_from_page(page)
+
+    assert (coffee.unit_price, coffee.unit) == (13.68, "kg")
+    assert (coffee.promotion, coffee.old_price) == ("-30%", 489)
+    assert coffee.families == ("7207",)
+    assert (eggs.unit_price, eggs.unit, eggs.promotion) == (0.38, "unité", None)
+    # Not written: worked out from the contents.
+    assert (yoghurt.unit_price, yoghurt.unit) == (3.5, "kg")
+
+
+@pytest.mark.parametrize(
+    ("contents", "price", "expected"),
+    [
+        ("6 x 50 cl", 619, (2.06, "l")),
+        ("1,25 L", 189, (1.51, "l")),
+        ("1 Kg", 135, (1.35, "kg")),
+        ("1 pièce 400-700 g/pc.", 439, (None, None)),
+        ("0 g", 100, (None, None)),
+    ],
+)
+def test_price_per_unit_from_the_contents(contents, price, expected) -> None:
+    found = products_from_page(framed_tile("s1", "X", price, contents))[0]
+
+    assert (found.unit_price, found.unit) == expected
+
+
+def test_prices_that_drop_with_the_number() -> None:
+    ranges = [{"price": 165, "from_quantity": 1}, {"price": 159, "from_quantity": 2}]
+    found = products_from_page(
+        framed_tile("s1", "Gnocchi", 165, "390 g", price_ranges=ranges)
+    )[0]
+
+    assert [found.price_of(number) for number in (1, 2, 3)] == [165, 318, 477]
+    assert Product.from_dict(json.loads(json.dumps(asdict(found)))) == found
+    assert Product("s1", None, None, None, None, None).price_of(2) is None
+
+
+def test_aisles_in_the_order_of_the_app() -> None:
+    def row(aisle_id: str, name: str) -> dict:
+        return {
+            "type": "PML",
+            "id": f"core-list-item-category-{aisle_id}",
+            "analytics": {
+                "contexts": [{"data": {"type": "category_tree_item", "name": name}}]
+            },
+        }
+
+    page = {"body": [row("580", "Fruits"), {"id": "x"}, row("581", "Crèmerie")]}
+
+    assert aisles_from_page(page) == [Aisle("580", "Fruits"), Aisle("581", "Crèmerie")]
+    assert aisles_from_page(None) == []
+
+
+def test_where_a_product_stands() -> None:
+    def page(target: str) -> dict:
+        return {"body": {"id": "category-button", "onPress": {"target": target}}}
+
+    link = "app.picnic://categories/581/l2/626"
+    assert place_from_page(page(link + "/l3/826")) == Place("581", "626", "826")
+    assert place_from_page(page(link)) == Place("581", "626", None)
+    assert place_from_page(page("app.picnic://store")) is None

@@ -1,5 +1,8 @@
 {
   "services": {
+    "fill_cart": {
+      "service": "mdi:cart-arrow-down"
+    },
     "search": {
       "service": "mdi:magnify"
     }

@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+
+import { Formatter } from "../src/services/format";
+import {
+  byAisle,
+  cheaperOnPromotion,
+  listTotal,
+  onPromotion,
+  priceOf,
+  slotDays,
+} from "../src/services/list";
+import { LANGUAGES, counted, errorText, localizer } from "../src/services/localize";
+import type { Item, Product, Slot } from "../src/types";
+
+function product(id: string, price: number | null, more: Partial<Product> = {}): Product {
+  return {
+    id,
+    name: id,
+    price,
+    price_ranges: [],
+    old_price: null,
+    promotion: null,
+    unit_quantity: null,
+    unit_price: null,
+    unit: null,
+    image_url: null,
+    ...more,
+  };
+}
+
+function item(id: string, price: number | null, more: Partial<Item> = {}): Item {
+  return {
+    product_id: id,
+    name: id,
+    quantity: 1,
+    selected: true,
+    aisle_id: null,
+    product: product(id, price),
+    swap: null,
+    equivalent: null,
+    ...more,
+  };
+}
+
+function slot(id: string, start: string, end: string): Slot {
+  return { id, start, end, cut_off: null, available: true, minimum: 5000 };
+}
+
+/** Intl puts narrow and non-breaking spaces where a person types a plain one. */
+const plain = (text: string) => text.replace(/[\xa0\u{202f}]/gu, " ");
+
+const fr = new Formatter("fr", "Europe/Paris");
+
+describe("the list", () => {
+  it("adds up what is ticked, swaps and lower prices included", () => {
+    const pasta = product("pasta", 165, { price_ranges: [[2, 159]] });
+
+    expect(priceOf(pasta, 1)).toBe(165);
+    expect(priceOf(pasta, 3)).toBe(477);
+    expect(priceOf(product("x", null), 2)).toBeNull();
+    expect(
+      listTotal([
+        item("milk", 109, { quantity: 2 }),
+        item("eggs", 375, { selected: false }),
+        item("coffee", 429, { swap: { quantity: 1, product: product("other", 342) } }),
+        item("unknown", null),
+      ]),
+    ).toBe(218 + 342);
+  });
+
+  it("follows the order of the shop, strays last", () => {
+    const aisles = [
+      { id: "1", name: "Fruits" },
+      { id: "2", name: "Dairy" },
+      { id: "3", name: "Pets" },
+    ];
+    const groups = byAisle(
+      [
+        item("milk", 1, { aisle_id: "2" }),
+        item("new", 1),
+        item("banana", 1, { aisle_id: "1" }),
+        item("gone", 1, { aisle_id: "99" }),
+      ],
+      aisles,
+    );
+
+    expect(groups.map((group) => [group.aisle?.name, group.items.map((i) => i.name)])).toEqual([
+      ["Fruits", ["banana"]],
+      ["Dairy", ["milk"]],
+      [undefined, ["new", "gone"]],
+    ]);
+  });
+
+  it("tells a promotion on a product from a promotion on its equivalent", () => {
+    const sale = product("sale", 342, { promotion: "-30%", old_price: 489 });
+    const equivalent = { product: sale, quantity: 1, saving: 87, percent: 20 };
+    const mine = item("a", 1, { product: sale });
+    const other = item("b", 1, { equivalent });
+    const cheap = item("c", 1, { equivalent: { ...equivalent, product: product("d", 1) } });
+
+    expect(onPromotion([mine, other, cheap])).toEqual([mine]);
+    expect(cheaperOnPromotion([mine, other, cheap])).toEqual([other]);
+  });
+});
+
+describe("formats", () => {
+  it("writes prices the French way", () => {
+    expect(plain(fr.money(1881))).toBe("18,81 €");
+    expect(fr.money(null)).toBe("");
+    expect(plain(fr.round(5000))).toBe("50 €");
+    expect(plain(fr.round(4990))).toBe("49,90 €");
+    expect(plain(fr.less(87))).toBe("−0,87 €");
+    expect(plain(fr.percentLess(33))).toBe("−33 %");
+    expect(plain(fr.unitPrice(product("x", 1, { unit_price: 17.16, unit: "kg" })))).toBe(
+      "17,16 €/kg",
+    );
+    expect(fr.unitPrice(product("x", 1))).toBe("");
+  });
+
+  it("works a promotion out when it can, quotes it otherwise", () => {
+    const sale = { promotion: "34% réduction", old_price: 299 };
+
+    expect(plain(fr.promotion(product("x", 197, sale))!)).toBe("−34 %");
+    expect(fr.promotion(product("x", 175, { promotion: "2+1 offert" }))).toBe("2+1 offert");
+    expect(fr.promotion(product("x", 175))).toBeNull();
+  });
+
+  it("shows the hours of the house, whatever the browser's", () => {
+    const late = slot("a", "2026-12-08T19:50:00+01:00", "2026-12-08T21:40:00+01:00");
+
+    expect(fr.window(late)).toBe("19:50 – 21:40");
+    expect(fr.duration(late)).toBe("1 h 50");
+    expect(new Formatter("en", "Europe/Paris").time(late.start)).toMatch(/^7:50\sPM$/);
+    expect(fr.time("2026-12-08T08:05:00+01:00")).toBe("8:05");
+    expect(fr.day(late.start)).toBe("mar. 8 déc.");
+    expect(fr.weekdayAndTime("2026-12-07T23:00:00+01:00")).toBe("lundi 23:00");
+    expect(new Formatter("de", "Europe/Paris").dayNumber(late.start)).toBe("8");
+  });
+
+  it("groups slots by the day they start on", () => {
+    const days = slotDays(
+      [
+        slot("b", "2026-12-08T19:50:00+01:00", "2026-12-08T20:50:00+01:00"),
+        slot("c", "2026-12-09T00:10:00+01:00", "2026-12-09T01:10:00+01:00"),
+        slot("a", "2026-12-08T14:10:00+01:00", "2026-12-08T15:10:00+01:00"),
+      ],
+      fr,
+    );
+
+    expect(days.map((day) => [day.key, day.slots.map((found) => found.id)])).toEqual([
+      ["2026-12-08", ["a", "b"]],
+      ["2026-12-09", ["c"]],
+    ]);
+  });
+});
+
+describe("texts", () => {
+  it("has the same placeholders in every language", () => {
+    const holes = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+
+    for (const texts of Object.values(LANGUAGES)) {
+      for (const [key, text] of Object.entries(LANGUAGES.en)) {
+        expect(holes(texts[key as keyof typeof texts]), key).toEqual(holes(text));
+      }
+    }
+  });
+
+  it("counts, and falls back to English", () => {
+    expect(counted(localizer("fr"), "fr", "products", 0)).toBe("0 produit");
+    expect(counted(localizer("fr-FR"), "fr-FR", "products", 8)).toBe("8 produits");
+    expect(counted(localizer("pl"), "pl", "products", 1)).toBe("1 product");
+  });
+
+  it("names the errors it knows", () => {
+    const localize = localizer("en");
+
+    expect(errorText(localize, { code: "rate_limited" })).toContain("slow down");
+    expect(errorText(localize, new Error("x"))).toBe(localize("error_other"));
+    expect(errorText(localize, undefined)).toBe(localize("error_other"));
+  });
+});

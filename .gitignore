@@ -12,6 +12,11 @@ htmlcov/
 # Home Assistant dev instance
 config/
 
+# Frontend: the Vite project lives in frontend/, outside the integration. The
+# built panel, custom_components/picnic_ha/www/index.js, is committed on purpose:
+# HACS ships the repository as is and never runs a build.
+node_modules/
+
 # Local tooling
 #
 # The one workstation's own settings, holding the commands it was told to allow

@@ -93,6 +93,22 @@ answers 200 `image/png` without logging in.
 
 Not checked yet: delivery detail and history (the account has no delivery yet), the aisles of the purchases page.
 
+## The shop's pages (2026-12-03)
+
+Pages are trees of widgets made for the app. What the integration reads in them:
+
+| Page | What it gives |
+| --- | --- |
+| `promo-page-root` | Every product on promotion: the label ("2+1 offert") and, for half of them, the price before. No end date. |
+| `search-page-root` | The aisles, in the order of the shop. |
+| `L2-category-page-root?category_id=…` | Every product of a section, with its family and its price per unit. |
+| `product-details-page-root?id=…&show_category_action=true` | A link to the aisle, the section and the family of the product. |
+
+- The promotion is in `analytics.contexts[].data` of the widget around a tile;
+  the price per unit is only in its displayed text ("€1.18/l").
+- Products whose price drops with the number have `price_ranges` and no
+  displayed price per unit: it is worked out from `unit_quantity`.
+
 ## Endpoints
 
 Taken from the two maintained libraries,

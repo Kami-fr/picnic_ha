@@ -1,0 +1,310 @@
+"""The list, the daily prices and the swaps of one account."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+import pytest
+
+from custom_components.picnic_ha.account import (
+    ALWAYS,
+    NEVER,
+    ONCE,
+    Account,
+    UnknownProductError,
+)
+from custom_components.picnic_ha.api import PicnicAuthError, PicnicRateLimitedError
+from custom_components.picnic_ha.models import Place
+from custom_components.picnic_ha.usual import CartLine, UsualProduct
+
+from .conftest import make_account, make_entry, product
+
+COFFEE = product("s1", "Café moulu", 429, 17.16)
+ARABICA = product("s2", "Arabica", 342, 13.68)
+ROBUSTA = product("s3", "Robusta", 400, 16.0)
+
+
+@pytest.fixture
+async def hass(tmp_path: Path) -> AsyncIterator[HomeAssistant]:
+    hass = HomeAssistant(str(tmp_path))
+    yield hass
+    await hass.async_stop(force=True)
+
+
+@pytest.fixture
+def entry() -> Any:
+    return make_entry()
+
+
+@pytest.fixture
+def account(hass: HomeAssistant, entry: Any) -> Account:
+    """Return an account with coffee on its list, and two cheaper ones."""
+
+    account = make_account(
+        hass,
+        entry,
+        UsualProduct("s1", "Café", 1, aisle_id="2", section_id="20", family_id="f1"),
+    )
+    account.client.sections = {"20": [COFFEE, ARABICA, ROBUSTA]}
+    return account
+
+
+async def settle(entry: Any) -> None:
+    for task in entry.tasks:
+        await task
+
+
+async def test_refresh_reads_each_section_once(account: Account) -> None:
+    account.items.append(UsualProduct("s3", "Robusta", section_id="20", family_id="f1"))
+    account.items.append(UsualProduct("s5", "Banane"))
+    account.client.places = {"s5": Place("1", "10", "f5")}
+
+    await account.async_refresh()
+
+    assert account.client.pages == [
+        "aisles",
+        "promotions",
+        "place s5",
+        "section 20",
+        "section 10",
+    ]
+    assert account.items[2].aisle_id == "1"
+    assert account.equivalent(account.items[0]).product.id == "s2"
+    assert account.refreshed_at is not None
+
+
+async def test_promotions_come_first_and_stay_on_the_listed_product(
+    account: Account,
+) -> None:
+    on_sale = replace(ARABICA, promotion="30% réduction", old_price=489, families=())
+    account.client.promotions = [on_sale]
+
+    await account.async_refresh()
+
+    assert [found.id for found in account.promotions] == ["s2"]
+    # The section page gave the family, the promotions page the promotion.
+    known = account.product("s2")
+    assert (known.promotion, known.old_price) == ("30% réduction", 489)
+    assert known.families == ("f1",)
+
+
+async def test_a_failed_refresh_keeps_yesterday(account: Account) -> None:
+    await account.async_refresh()
+    before = account.refreshed_at
+    account.client.error = PicnicRateLimitedError("60")
+
+    with pytest.raises(PicnicRateLimitedError):
+        await account.async_refresh()
+
+    assert account.product("s1") == COFFEE
+    assert account.refreshed_at == before
+    assert account.refreshing is False
+
+
+async def test_a_product_its_section_left_out_keeps_its_last_price(
+    account: Account,
+) -> None:
+    await account.async_refresh()
+    account.client.sections = {"20": [ARABICA]}
+
+    await account.async_refresh()
+
+    assert account.product("s1") == COFFEE
+
+
+async def test_start_reads_the_prices_once_a_day(account: Account, entry: Any) -> None:
+    stop = account.async_start()
+    await settle(entry)
+    assert account.client.pages.count("promotions") == 1
+    stop()
+
+    # Restarting an hour later asks Picnic nothing.
+    stop = account.async_start()
+    await settle(entry)
+    assert account.client.pages.count("promotions") == 1
+    stop()
+
+    account._attempted_at = dt_util.utcnow() - timedelta(hours=25)
+    stop = account.async_start()
+    await settle(entry)
+    assert account.client.pages.count("promotions") == 2
+    stop()
+
+
+async def test_a_failure_is_not_tried_again_the_same_day(
+    account: Account, entry: Any
+) -> None:
+    account.client.error = PicnicRateLimitedError("60")
+
+    for _ in range(2):
+        stop = account.async_start()
+        await settle(entry)
+        stop()
+
+    assert account.client.pages == ["aisles"]
+
+
+async def test_an_expired_session_asks_to_sign_in_again(
+    account: Account, entry: Any
+) -> None:
+    account.client.error = PicnicAuthError("Expired")
+
+    stop = account.async_start()
+    await settle(entry)
+    stop()
+
+    assert entry.reauths == 1
+
+
+async def test_everything_survives_a_restart(
+    hass: HomeAssistant, account: Account, entry: Any
+) -> None:
+    account.client.promotions = [replace(ROBUSTA, promotion="2+1 offert")]
+    await account.async_refresh()
+    account.async_choose("s1", "s2", ONCE)
+    await account.async_unload()
+
+    again = Account(hass, entry, account.client)
+    await again.async_load()
+
+    assert again.items == account.items
+    assert again.aisles == account.aisles
+    assert again.promotions == account.promotions
+    assert again.refreshed_at == account.refreshed_at
+
+
+async def test_add_finds_the_aisle_and_the_neighbours(
+    account: Account, entry: Any
+) -> None:
+    account.client.products = [product("s5", "Lait", 109, 1.09, family="f5")]
+    account.client.places = {"s5": Place("1", "10", "f5")}
+    await account.async_search("lait")
+
+    item = account.async_add("s5", 2)
+    assert (item.name, item.quantity, item.selected) == ("Lait", 2, True)
+    await settle(entry)
+
+    assert (item.aisle_id, item.section_id, item.family_id) == ("1", "10", "f5")
+    assert account.client.pages == ["aisles", "place s5", "section 10"]
+    # A second time changes nothing.
+    assert account.async_add("s5") is item
+    assert len(account.items) == 2
+
+
+async def test_add_refuses_what_no_page_has_shown(account: Account) -> None:
+    with pytest.raises(UnknownProductError):
+        account.async_add("s404")
+
+
+async def test_update_and_remove(account: Account) -> None:
+    heard = []
+    stop = account.async_listen(lambda: heard.append(1))
+
+    account.async_update("s1", name="Expresso", quantity=3)
+    account.async_update("s1", selected=False)
+
+    item = account.item("s1")
+    assert (item.name, item.quantity, item.selected) == ("Expresso", 3, False)
+    assert account.ticked() == []
+    assert len(heard) == 2
+
+    stop()
+    account.async_remove_item("s1")
+    assert account.items == []
+    assert len(heard) == 2
+    with pytest.raises(UnknownProductError):
+        account.async_remove_item("s1")
+
+
+async def test_this_time_then_the_usual_one_is_back(account: Account) -> None:
+    await account.async_refresh()
+
+    account.async_choose("s1", "s2", ONCE)
+    assert account.ticked() == [CartLine("s2", "Café", 1)]
+    # Nothing to propose on top of a swap.
+    assert account.equivalent(account.items[0]) is None
+    # Reading a cart that never held it does not end it.
+    await account.async_read_cart()
+    assert account.items[0].swap is not None
+
+    await account.async_fill(account.ticked())
+    assert account.client.cart == {"s2": 1}
+    assert account.items[0].swap.in_cart
+
+    # The order is placed: the cart is empty.
+    account.client.cart.clear()
+    await account.async_read_cart()
+    assert account.ticked() == [CartLine("s1", "Café", 1)]
+
+
+async def test_the_number_changed_during_a_swap_is_the_swaps(account: Account) -> None:
+    await account.async_refresh()
+    account.async_choose("s1", "s2", ONCE)
+
+    account.async_update("s1", quantity=4)
+    assert account.ticked() == [CartLine("s2", "Café", 4)]
+
+    account.async_undo("s1")
+    assert account.ticked() == [CartLine("s1", "Café", 1)]
+
+
+async def test_a_swap_ends_with_its_promotion(account: Account) -> None:
+    await account.async_refresh()
+    account.async_choose("s1", "s2", ONCE)
+
+    account.client.sections["20"] = [COFFEE, replace(ARABICA, unit_price=19.56)]
+    await account.async_refresh()
+
+    assert account.items[0].swap is None
+
+
+async def test_for_good(account: Account) -> None:
+    await account.async_refresh()
+
+    account.async_choose("s1", "s2", ALWAYS)
+
+    item = account.items[0]
+    assert (item.product_id, item.name, item.product_name) == ("s2", "Café", "Arabica")
+    assert item.family_id == "f1"
+
+
+async def test_for_good_when_it_is_already_listed(account: Account) -> None:
+    await account.async_refresh()
+    account.items.append(UsualProduct("s2", "Arabica", section_id="20", family_id="f1"))
+
+    account.async_choose("s1", "s2", ALWAYS)
+
+    assert [item.product_id for item in account.items] == ["s2"]
+
+
+async def test_never_again(account: Account) -> None:
+    await account.async_refresh()
+
+    account.async_choose("s1", "s2", NEVER)
+    assert account.equivalent(account.items[0]).product.id == "s3"
+
+    account.async_choose("s1", "s3", NEVER)
+    assert account.equivalent(account.items[0]) is None
+
+
+async def test_choosing_an_unknown_equivalent(account: Account) -> None:
+    await account.async_refresh()
+
+    with pytest.raises(UnknownProductError):
+        account.async_choose("s1", "s404", ONCE)
+
+
+async def test_cart_changes_and_slot(account: Account) -> None:
+    await account.async_change_cart("s9", 2)
+    await account.async_change_cart("s9", -1)
+    await account.async_set_slot("slot-a")
+
+    assert account.client.sent == [("s9", 2), ("s9", -1)]
+    assert account.client.slot == "slot-a"
+    assert account.cart.quantity_of("s9") == 1

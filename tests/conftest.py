@@ -11,11 +11,22 @@ committed.
 
 from __future__ import annotations
 
+from collections.abc import Coroutine
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+
+from custom_components.picnic_ha.account import Account
+from custom_components.picnic_ha.api import PicnicClient
+from custom_components.picnic_ha.const import DOMAIN
+from custom_components.picnic_ha.models import Aisle, Cart, CartArticle, Place, Product
+from custom_components.picnic_ha.usual import UsualProduct
 
 
 def slot(slot_id: str, day: int, *, available: bool = True) -> dict[str, Any]:
@@ -128,3 +139,201 @@ def search_answer() -> dict[str, Any]:
             },
         },
     }
+
+
+def framed_tile(
+    product_id: str,
+    name: str,
+    price: int,
+    contents: str,
+    *,
+    unit_price: str | None = None,
+    promotion: dict[str, Any] | None = None,
+    family: str | None = None,
+    price_ranges: list[dict[str, int]] | None = None,
+) -> dict[str, Any]:
+    """Return a tile inside the widgets that say more about it."""
+
+    inner = tile(product_id, name, price)
+    inner["sellingUnit"]["unit_quantity"] = contents
+    inner["sellingUnit"]["price_ranges"] = price_ranges or []
+    words: list[dict[str, Any]] = [{"type": "RICH_TEXT", "markdown": f"**{name}**"}]
+    if unit_price is not None:
+        words.append(
+            {"type": "RICH_TEXT", "markdown": f"#(#787570){unit_price}#(#787570)"}
+        )
+    contexts = [{"data": {"type": "pml"}}]
+    if promotion is not None:
+        contexts.append({"data": {"promotion_id": "p", **promotion}})
+    suffix = f"-tile-from-category-{family}" if family else "-tile"
+    return {
+        "type": "PML",
+        "id": f"selling-unit-{product_id}{suffix}",
+        "analytics": {"contexts": contexts},
+        "pml": {"component": {"type": "STACK", "children": [inner, *words]}},
+    }
+
+
+def product(
+    product_id: str,
+    name: str,
+    price: int,
+    unit_price: float | None,
+    *,
+    unit: str = "kg",
+    family: str = "f1",
+    **more: Any,
+) -> Product:
+    """Return a product as a section page gives it."""
+
+    return Product(
+        id=product_id,
+        name=name,
+        price=price,
+        unit_quantity=None,
+        image_id=None,
+        max_count=None,
+        unit_price=unit_price,
+        unit=unit,
+        families=(family,),
+        **more,
+    )
+
+
+def make_entry(entry_id: str = "one") -> Any:
+    """Return the part of a loaded config entry the integration touches."""
+
+    entry = SimpleNamespace(
+        entry_id=entry_id,
+        domain=DOMAIN,
+        title="me@example.com",
+        state=ConfigEntryState.LOADED,
+        runtime_data=None,
+        reauths=0,
+        tasks=[],
+    )
+
+    def start_reauth(_: HomeAssistant) -> None:
+        entry.reauths += 1
+
+    def background(
+        hass: HomeAssistant, work: Coroutine[Any, Any, None], _: str
+    ) -> None:
+        entry.tasks.append(hass.async_create_task(work))
+
+    entry.async_start_reauth = start_reauth
+    entry.async_create_background_task = background
+    return entry
+
+
+def make_account(
+    hass: HomeAssistant,
+    entry: Any,
+    *items: UsualProduct,
+    cart: dict[str, int] | None = None,
+) -> Account:
+    """Give an entry an account with a list and a pretend Picnic."""
+
+    entry.runtime_data = account = Account(hass, entry, FakeCartClient(cart))
+    account.items.extend(items)
+    return account
+
+
+class FakeCartClient(PicnicClient):
+    """A client whose cart and searches live in memory."""
+
+    def __init__(self, cart: dict[str, int] | None = None) -> None:
+        """Start with a cart holding these products."""
+
+        super().__init__(None, "fr", token="token")  # type: ignore[arg-type]
+        self.cart = dict(cart or {})
+        self.sent: list[tuple[str, int]] = []
+        self.errors: dict[str, Exception] = {}
+        self.limits: dict[str, int] = {}
+        self.terms: list[str] = []
+        self.products: list[Product] = []
+        self.promotions: list[Product] = []
+        self.sections: dict[str, list[Product]] = {}
+        self.places: dict[str, Place] = {}
+        self.pages: list[str] = []
+        self.slot: str | None = None
+        self.error: Exception | None = None
+
+    async def search(self, term: str) -> list[Product]:
+        """Return the products the test decided."""
+
+        self.terms.append(term)
+        if self.error is not None:
+            raise self.error
+        return self.products
+
+    async def get_cart(self) -> Cart:
+        """Return the cart as it stands."""
+
+        if self.error is not None:
+            raise self.error
+        return Cart(
+            total_count=sum(self.cart.values()),
+            total_price=100 * sum(self.cart.values()),
+            articles=[
+                CartArticle(product_id, None, 100, quantity, None, None)
+                for product_id, quantity in self.cart.items()
+            ],
+        )
+
+    async def add_product(self, product_id: str, count: int = 1) -> Cart:
+        """Add a product, up to the limit the test set."""
+
+        self.sent.append((product_id, count))
+        if product_id in self.errors:
+            raise self.errors[product_id]
+        total = self.cart.get(product_id, 0) + count
+        self.cart[product_id] = min(total, self.limits.get(product_id, total))
+        return await self.get_cart()
+
+    async def remove_product(self, product_id: str, count: int = 1) -> Cart:
+        """Take a product out."""
+
+        self.sent.append((product_id, -count))
+        left = self.cart.get(product_id, 0) - count
+        self.cart.pop(product_id, None)
+        if left > 0:
+            self.cart[product_id] = left
+        return await self.get_cart()
+
+    async def set_delivery_slot(self, slot_id: str) -> Cart:
+        """Choose a slot."""
+
+        self.slot = slot_id
+        return await self.get_cart()
+
+    def _read(self, page: str) -> None:
+        self.pages.append(page)
+        if self.error is not None:
+            raise self.error
+
+    async def get_aisles(self) -> list[Aisle]:
+        """Return two aisles."""
+
+        self._read("aisles")
+        return [Aisle("1", "Fruits"), Aisle("2", "Crèmerie")]
+
+    async def get_promotions(self) -> list[Product]:
+        """Return the promotions the test decided."""
+
+        self._read("promotions")
+        return self.promotions
+
+    async def get_section(
+        self, section_id: str, family_id: str | None = None
+    ) -> list[Product]:
+        """Return a section the test filled."""
+
+        self._read(f"section {section_id}")
+        return self.sections.get(section_id, [])
+
+    async def get_place(self, product_id: str) -> Place | None:
+        """Return where the test put a product."""
+
+        self._read(f"place {product_id}")
+        return self.places.get(product_id)

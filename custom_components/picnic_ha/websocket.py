@@ -1,0 +1,325 @@
+"""The commands the panel speaks.
+
+One subscription carries the whole list, and a command that changes something
+answers with little more than its success: the new state arrives through the
+subscription, on every screen at once.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import ActiveConnection
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+import voluptuous as vol
+
+from .account import ALWAYS, NEVER, ONCE, Account, UnknownProductError
+from .api import PicnicAuthError, PicnicError, error_key
+from .const import DOMAIN, MAX_QUANTITY
+from .equivalents import Equivalent
+from .models import Cart, DeliverySlot, Product
+from .usual import CartLine, UsualProduct
+
+if TYPE_CHECKING:
+    from . import PicnicHaConfigEntry
+
+type Message = dict[str, Any]
+type Work = Callable[[Account, Message], Awaitable[Any]]
+
+_ID = vol.All(str, vol.Length(min=1))
+_QUANTITY = vol.All(int, vol.Range(min=1, max=MAX_QUANTITY))
+_TEXT = vol.All(str, vol.Strip, vol.Length(min=1, max=100))
+_CHANGE = vol.All(int, vol.Range(min=-MAX_QUANTITY, max=MAX_QUANTITY), vol.NotIn([0]))
+
+
+@callback
+def async_setup_websocket(hass: HomeAssistant) -> None:
+    """Register the commands. Once per instance, not once per account."""
+
+    websocket_api.async_register_command(hass, _subscribe)
+    for name, (fields, work) in _COMMANDS.items():
+        kind = f"{DOMAIN}/{name}"
+        schema = websocket_api.BASE_COMMAND_MESSAGE_SCHEMA.extend(
+            {vol.Required("type"): kind, vol.Optional("entry_id"): str, **fields}
+        )
+        websocket_api.async_register_command(hass, kind, _handler(work), schema)
+
+
+def _entry(hass: HomeAssistant, message: Message) -> PicnicHaConfigEntry | None:
+    """Return the account asked for, or the first one loaded."""
+
+    wanted = message.get("entry_id")
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED and wanted in (None, entry.entry_id):
+            return entry
+    return None
+
+
+def _handler(work: Work) -> Any:
+    """Wrap a command: find the account, name what goes wrong."""
+
+    @websocket_api.async_response
+    async def handle(
+        hass: HomeAssistant, connection: ActiveConnection, message: Message
+    ) -> None:
+        if (entry := _entry(hass, message)) is None:
+            connection.send_error(message["id"], "not_loaded", "No Picnic account")
+            return
+        try:
+            result = await work(entry.runtime_data, message)
+        except UnknownProductError as err:
+            connection.send_error(message["id"], "unknown_product", str(err))
+        except PicnicError as err:
+            if isinstance(err, PicnicAuthError):
+                # The session died since the start: ask for the password now.
+                entry.async_start_reauth(hass)
+            connection.send_error(message["id"], error_key(err), str(err))
+        else:
+            connection.send_result(message["id"], result)
+
+    return handle
+
+
+@callback
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/subscribe", vol.Optional("entry_id"): str}
+)
+def _subscribe(
+    hass: HomeAssistant, connection: ActiveConnection, message: Message
+) -> None:
+    """Send the list now, then after every change."""
+
+    if (entry := _entry(hass, message)) is None:
+        connection.send_error(message["id"], "not_loaded", "No Picnic account")
+        return
+    account = entry.runtime_data
+
+    @callback
+    def send() -> None:
+        connection.send_message(
+            websocket_api.event_message(message["id"], state(account))
+        )
+
+    connection.subscriptions[message["id"]] = account.async_listen(send)
+    connection.send_result(message["id"])
+    send()
+
+
+async def _refresh(account: Account, message: Message) -> None:
+    await account.async_refresh()
+
+
+async def _search(account: Account, message: Message) -> list[Message]:
+    products = await account.async_search(message["term"])
+    return [describe(account, product) for product in products]
+
+
+async def _promotions(account: Account, message: Message) -> list[Message]:
+    return [describe(account, product) for product in account.promotions]
+
+
+async def _add(account: Account, message: Message) -> None:
+    account.async_add(message["product_id"], message["quantity"])
+
+
+async def _update(account: Account, message: Message) -> None:
+    account.async_update(
+        message["product_id"],
+        name=message.get("name"),
+        quantity=message.get("quantity"),
+        selected=message.get("selected"),
+    )
+
+
+async def _remove(account: Account, message: Message) -> None:
+    account.async_remove_item(message["product_id"])
+
+
+async def _choose(account: Account, message: Message) -> None:
+    account.async_choose(
+        message["product_id"], message["equivalent_id"], message["choice"]
+    )
+
+
+async def _undo(account: Account, message: Message) -> None:
+    account.async_undo(message["product_id"])
+
+
+async def _cart(account: Account, message: Message) -> None:
+    await account.async_read_cart()
+
+
+async def _fill(account: Account, message: Message) -> Message:
+    result = await account.async_fill(account.ticked())
+    return {
+        "added": [_line(line) for line in result.added],
+        "already_in_cart": [_line(line) for line in result.already_in_cart],
+        "not_added": [_line(line) for line in result.not_added],
+    }
+
+
+async def _change_cart(account: Account, message: Message) -> None:
+    await account.async_change_cart(message["product_id"], message["change"])
+
+
+async def _slot(account: Account, message: Message) -> None:
+    await account.async_set_slot(message["slot_id"])
+
+
+_PRODUCT = {vol.Required("product_id"): _ID}
+_COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
+    "refresh": ({}, _refresh),
+    "search": ({vol.Required("term"): _TEXT}, _search),
+    "promotions": ({}, _promotions),
+    "list/add": ({**_PRODUCT, vol.Optional("quantity", default=1): _QUANTITY}, _add),
+    "list/update": (
+        {
+            **_PRODUCT,
+            vol.Optional("name"): _TEXT,
+            vol.Optional("quantity"): _QUANTITY,
+            vol.Optional("selected"): bool,
+        },
+        _update,
+    ),
+    "list/remove": (_PRODUCT, _remove),
+    "equivalent/choose": (
+        {
+            **_PRODUCT,
+            vol.Required("equivalent_id"): _ID,
+            vol.Required("choice"): vol.In([ONCE, ALWAYS, NEVER]),
+        },
+        _choose,
+    ),
+    "equivalent/undo": (_PRODUCT, _undo),
+    "cart": ({}, _cart),
+    "cart/fill": ({}, _fill),
+    "cart/change": ({**_PRODUCT, vol.Required("change"): _CHANGE}, _change_cart),
+    "slot": ({vol.Required("slot_id"): _ID}, _slot),
+}
+
+
+# What the panel receives. Money stays in cents: the panel does the sums.
+
+
+def state(account: Account) -> Message:
+    """Describe the whole list."""
+
+    return {
+        "items": [_item(account, item) for item in account.items],
+        "aisles": [{"id": aisle.id, "name": aisle.name} for aisle in account.aisles],
+        "cart": _describe_cart(account, account.cart) if account.cart else None,
+        "refreshed_at": account.refreshed_at and account.refreshed_at.isoformat(),
+        "refreshing": account.refreshing,
+    }
+
+
+def describe(account: Account, product: Product) -> Message:
+    """Describe a product."""
+
+    return {
+        "id": product.id,
+        "name": product.name or product.id,
+        "price": product.price,
+        "price_ranges": [list(prices) for prices in product.price_ranges],
+        "old_price": product.old_price,
+        "promotion": product.promotion,
+        "unit_quantity": product.unit_quantity,
+        "unit_price": product.unit_price,
+        "unit": product.unit,
+        "image_url": _image(account, product.image_id),
+    }
+
+
+def _image(account: Account, image_id: str | None) -> str | None:
+    return account.client.image_url(image_id) if image_id else None
+
+
+def _item(account: Account, item: UsualProduct) -> Message:
+    swap, equivalent = item.swap, account.equivalent(item)
+    # What the list itself remembers, for a product no page shows any more.
+    usual = account.product(item.product_id) or Product(
+        item.product_id,
+        item.product_name,
+        None,
+        item.unit_quantity,
+        item.image_id,
+        None,
+    )
+    return {
+        "product_id": item.product_id,
+        "name": item.name,
+        "quantity": item.quantity,
+        "selected": item.selected,
+        "aisle_id": item.aisle_id,
+        "product": describe(account, usual),
+        "swap": {
+            "quantity": swap.quantity,
+            "product": describe(
+                account,
+                account.product(swap.product_id)
+                or Product(
+                    swap.product_id,
+                    swap.name,
+                    None,
+                    swap.unit_quantity,
+                    swap.image_id,
+                    None,
+                ),
+            ),
+        }
+        if swap
+        else None,
+        "equivalent": _equivalent(account, equivalent) if equivalent else None,
+    }
+
+
+def _equivalent(account: Account, equivalent: Equivalent) -> Message:
+    return {
+        "product": describe(account, equivalent.product),
+        "quantity": equivalent.quantity,
+        "saving": equivalent.saving,
+        "percent": equivalent.percent,
+    }
+
+
+def _describe_cart(account: Account, cart: Cart) -> Message:
+    return {
+        "total_count": cart.total_count,
+        "total_price": cart.total_price,
+        "total_savings": cart.total_savings,
+        "articles": [
+            {
+                "id": article.id,
+                "name": article.name or article.id,
+                "price": article.price,
+                "quantity": article.quantity or 1,
+                "unit_quantity": article.unit_quantity,
+                "image_url": _image(account, article.image_id),
+            }
+            for article in cart.articles
+        ],
+        "slots": [
+            described for slot in cart.slots if (described := _describe_slot(slot))
+        ],
+        "selected_slot_id": cart.selected_slot_id,
+    }
+
+
+def _describe_slot(slot: DeliverySlot) -> Message | None:
+    if slot.window_start is None or slot.window_end is None:
+        return None
+    return {
+        "id": slot.slot_id,
+        "start": slot.window_start.isoformat(),
+        "end": slot.window_end.isoformat(),
+        "cut_off": slot.cut_off_time and slot.cut_off_time.isoformat(),
+        "available": slot.is_available,
+        "minimum": slot.minimum_order_value,
+    }
+
+
+def _line(line: CartLine) -> Message:
+    return {"id": line.product_id, "name": line.name, "quantity": line.quantity}

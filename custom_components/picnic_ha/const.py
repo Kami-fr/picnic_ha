@@ -17,5 +17,13 @@ CONF_DEVICE_ID: Final = "device_id"
 #: Lowercase: Home Assistant translates selector options by these keys.
 COUNTRY_CODES: Final = ["fr", "nl", "de"]
 
+#: How many of one product the list and the actions accept.
+MAX_QUANTITY: Final = 99
+
+#: The sidebar entry, named as the device is.
+PANEL_TITLE: Final = "Picnic HA"
+PANEL_ICON: Final = "mdi:basket"
+PANEL_URL: Final = "picnic-ha"
+
 #: None yet: the entities come with the next steps of the roadmap.
 PLATFORMS: Final[list[Platform]] = []

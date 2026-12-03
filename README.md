@@ -5,9 +5,9 @@ grocery delivery service. It goes further than the built-in `picnic`
 integration: choose the right product when searching, fill the cart from a
 usual shopping list, follow purchase history, and see delivery slots.
 
-> **Status: early development.** The integration signs in, with two-step
-> verification, and offers a product search action; no entity yet. The API was
-> checked on a real French account first (`docs/probe.md`).
+> **Status: early development.** The panel, the usual list and the two actions
+> work; no entity yet. The API was checked on a real French account first
+> (`docs/probe.md`).
 
 ## Installation
 
@@ -22,7 +22,32 @@ usual shopping list, follow purchase history, and see delivery slots.
 > of the Picnic mobile app, which can change at any time. It is not affiliated
 > with or endorsed by Picnic.
 
-## Searching products
+## The panel
+
+*Picnic HA* in the sidebar holds the list of what the house usually buys:
+
+- **My list**, aisle by aisle in the order of the shop. Tick what to take this
+  time, set how many, then *Put in the cart*. Nothing reaches Picnic before.
+- **Cheaper equivalents**, right under the product they could replace. Take
+  one this time only, for good, or never see it again.
+- **Promotions**: those on the list first, then those cheaper than the list,
+  then all of them.
+- **Cart**: what Picnic holds, with its total and what is left to the minimum.
+- The delivery slot at the top, to see it and to change it.
+- A search over the whole catalogue: the star keeps a product in the list, the
+  plus puts it straight in the cart.
+
+A product is an equivalent when Picnic files it in the same family, it holds
+between half and twice as much, and it costs at least 5 % less per kilo, litre
+or piece. An organic product is only replaced by an organic one. Offers on
+several units ("2+1 free") are shown, but not counted in the comparison.
+
+Prices, promotions and aisles are read once a day, one page at a time, and
+whenever *Read the prices again* is pressed in the menu.
+
+## Actions
+
+### Searching products
 
 `picnic_ha.search` returns the products matching a term, best match first, as
 the app would show them:
@@ -48,12 +73,30 @@ products:
 A field Picnic does not give is `null`. With several accounts, add
 `config_entry_id` to say which one searches.
 
+### Filling the cart
+
+`picnic_ha.fill_cart` brings the cart up to the quantities of the list:
+
+```yaml
+action: picnic_ha.fill_cart
+data:
+  items: # optional, every ticked product if left out
+    - Milk
+    - s1000001 # a product id, as the search returns it
+  quantity: 2 # optional, instead of the usual quantity (1 for an id)
+response_variable: filled # optional
+```
+
+It tops the cart up: what is already there is not added again, so running it
+twice changes nothing. The response lists what was `added`, `already_in_cart`
+and `not_added`, with the cart's `total_count` and `total_price`. Without
+`response_variable`, the action fails if a product is missing at the end.
+
 ## Planned features
 
-1. A usual shopping list (name → product) and an action that adds it to the cart.
+1. The chosen delivery and the last hour to order, in a calendar.
 2. Purchase history: last purchase and purchase frequency sensors.
-3. Delivery slots as a calendar, and a select to choose one if the API allows it.
-4. An event entity for the steps of a delivery.
+3. An event entity for the steps of a delivery.
 
 Placing the order and paying stay in the Picnic app.
 

@@ -1,0 +1,22 @@
+{
+  "name": "picnic-ha-frontend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Home Assistant panel for the Picnic HA integration.",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mdi/js": "^7.4.47",
+    "lit": "^3.2.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^3.2.7"
+  }
+}

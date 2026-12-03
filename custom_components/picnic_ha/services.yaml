@@ -1,6 +1,28 @@
 # The shape of each action's fields; their names and descriptions are in the
 # translations.
 
+fill_cart:
+  fields:
+    # Usual products by name, or product ids; all the usual ones if left out.
+    items:
+      example: '["Milk", "s1000001"]'
+      selector:
+        text:
+          multiple: true
+
+    quantity:
+      selector:
+        number:
+          min: 1
+          max: 99
+          mode: box
+
+    # Only needed with several Picnic accounts.
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: picnic_ha
+
 search:
   fields:
     term:

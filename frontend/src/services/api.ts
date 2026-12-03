@@ -1,0 +1,49 @@
+import type { Choice, FillResult, HomeAssistant, Product, State } from "../types";
+
+/** Typed client for the integration's WebSocket commands. */
+export class PicnicApi {
+  public constructor(private readonly hass: () => HomeAssistant) {}
+
+  /** Hear the whole state now, then after every change. */
+  public subscribe(callback: (state: State) => void): Promise<() => Promise<void>> {
+    return this.hass().connection.subscribeMessage<State>(callback, {
+      type: "picnic_ha/subscribe",
+    });
+  }
+
+  public refresh = () => this.send<void>("refresh");
+
+  public readCart = () => this.send<void>("cart");
+
+  public fillCart = () => this.send<FillResult>("cart/fill");
+
+  public promotions = () => this.send<Product[]>("promotions");
+
+  public search = (term: string) => this.send<Product[]>("search", { term });
+
+  public add = (product_id: string) => this.send<void>("list/add", { product_id });
+
+  public remove = (product_id: string) => this.send<void>("list/remove", { product_id });
+
+  public update = (
+    product_id: string,
+    changes: { name?: string; quantity?: number; selected?: boolean },
+  ) => this.send<void>("list/update", { product_id, ...changes });
+
+  public choose = (product_id: string, equivalent_id: string, choice: Choice) =>
+    this.send<void>("equivalent/choose", { product_id, equivalent_id, choice });
+
+  public undo = (product_id: string) => this.send<void>("equivalent/undo", { product_id });
+
+  public changeCart = (product_id: string, change: number) =>
+    this.send<void>("cart/change", { product_id, change });
+
+  public chooseSlot = (slot_id: string) => this.send<void>("slot", { slot_id });
+
+  private send<T>(command: string, fields: Record<string, unknown> = {}): Promise<T> {
+    return this.hass().connection.sendMessagePromise<T>({
+      type: `picnic_ha/${command}`,
+      ...fields,
+    });
+  }
+}

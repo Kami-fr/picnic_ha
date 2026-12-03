@@ -23,6 +23,12 @@ fix: keep the auth token after a second factor
 docs: describe the probe
 ```
 
+## The panel
+
+Its source is in `frontend/` (Lit, TypeScript, Vite). Its output,
+`custom_components/picnic_ha/www/index.js`, is committed: run `npm ci`, then
+`npm test` and `npm run build`, and commit the bundle with the change.
+
 ## The Picnic API
 
 Picnic publishes no API: the integration talks to the endpoints of its mobile

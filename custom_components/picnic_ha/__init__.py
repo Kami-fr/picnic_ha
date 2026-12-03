@@ -10,19 +10,23 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from .account import Account
 from .api import PicnicAuthError, PicnicClient, PicnicError
 from .const import CONF_DEVICE_ID, DOMAIN, PLATFORMS
+from .panel import async_register_panel, async_unregister_panel
 from .services import async_setup_services
+from .websocket import async_setup_websocket
 
-type PicnicHaConfigEntry = ConfigEntry[PicnicClient]
+type PicnicHaConfigEntry = ConfigEntry[Account]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions, whether or not an account is loaded yet."""
+    """Register what does not depend on an account being loaded."""
 
     async_setup_services(hass)
+    async_setup_websocket(hass)
 
     return True
 
@@ -55,8 +59,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> 
     except PicnicError as err:
         raise ConfigEntryNotReady(str(err)) from err
 
-    entry.runtime_data = client
+    account = Account(hass, entry, client)
+    await account.async_load()
+    entry.runtime_data = account
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_register_panel(hass)
+    entry.async_on_unload(account.async_start())
 
     return True
 
@@ -64,4 +72,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> 
 async def async_unload_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> bool:
     """Unload a config entry."""
 
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    await entry.runtime_data.async_unload()
+    # Every account shares the panel: the last one to leave takes it away.
+    if not any(
+        other.entry_id != entry.entry_id
+        for other in hass.config_entries.async_loaded_entries(DOMAIN)
+    ):
+        async_unregister_panel(hass)
+
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> None:
+    """Forget the list of an account that is removed."""
+
+    client = PicnicClient(async_get_clientsession(hass), entry.data[CONF_COUNTRY_CODE])
+    await Account(hass, entry, client).async_remove()

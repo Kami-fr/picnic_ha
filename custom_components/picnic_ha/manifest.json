@@ -8,6 +8,12 @@
     "@Kami-fr"
   ],
   "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/Kami-fr/picnic_ha",
   "integration_type": "service",
   "iot_class": "cloud_polling",

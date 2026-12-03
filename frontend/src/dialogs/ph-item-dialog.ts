@@ -1,0 +1,133 @@
+import { LitElement, css, html, nothing } from "lit";
+import { customElement, property } from "lit/decorators.js";
+
+import { details, photo, promotionChip } from "../components/parts";
+import "../components/ph-dialog";
+import type { Context } from "../context";
+import { taken } from "../services/list";
+import { sharedStyles } from "../styles";
+import type { Item } from "../types";
+
+/** A usual product: what it is at Picnic, its name at home, and the way out. */
+@customElement("ph-item-dialog")
+export class PhItemDialog extends LitElement {
+  @property({ attribute: false }) public ctx!: Context;
+
+  @property({ attribute: false }) public item!: Item;
+
+  public static styles = [
+    sharedStyles,
+    css`
+      .row {
+        min-height: 84px;
+        padding: 8px 0;
+      }
+
+      label {
+        display: block;
+        margin: 8px 0 6px;
+        font-size: 14px;
+        color: var(--ph-muted);
+      }
+
+      input {
+        width: 100%;
+        height: 48px;
+        padding: 0 14px;
+        border: 1px solid var(--ph-divider);
+        border-radius: 12px;
+        font: inherit;
+        color: inherit;
+        background: none;
+      }
+
+      .back {
+        width: 100%;
+        min-height: 48px;
+        margin-top: 12px;
+        border-radius: 24px;
+      }
+
+      .actions {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .actions .button {
+        min-height: 48px;
+        border-radius: 24px;
+      }
+    `,
+  ];
+
+  protected render() {
+    const { format, localize } = this.ctx;
+    const { product } = taken(this.item);
+
+    return html`
+      <ph-dialog .heading=${this.item.name} .closeLabel=${localize("close")}>
+        <div class="row">
+          ${photo(product.image_url, "large")}
+          <div class="grow">
+            <div class="name two">${product.name}</div>
+            ${details(product, format)}
+            <div class="muted">${format.unitPrice(product)}</div>
+            ${promotionChip(product, format)}
+          </div>
+        </div>
+        ${this.item.swap
+          ? html`<div class="muted">
+                ${localize("instead_of", { name: this.item.product.name })}
+              </div>
+              <button class="button soft back" @click=${this.undo}>${localize("take_back")}</button>`
+          : nothing}
+        <form id="form" @submit=${this.save}>
+          <label for="name">${localize("item_name")}</label>
+          <input id="name" maxlength="100" autocomplete="off" .value=${this.item.name} />
+        </form>
+        <div slot="actions" class="actions">
+          <button class="button danger" @click=${this.takeOff}>${localize("item_remove")}</button>
+          <button class="button" @click=${this.save}>${localize("save")}</button>
+        </div>
+      </ph-dialog>
+    `;
+  }
+
+  private save = async (event: Event) => {
+    event.preventDefault();
+
+    const { api, close, run } = this.ctx;
+    const name = this.renderRoot.querySelector<HTMLInputElement>("#name")!.value.trim();
+
+    if (
+      !name ||
+      name === this.item.name ||
+      (await run("item", () => api.update(this.item.product_id, { name })))
+    ) {
+      close();
+    }
+  };
+
+  private takeOff = async () => {
+    const { api, close, run } = this.ctx;
+
+    if (await run("item", () => api.remove(this.item.product_id))) {
+      close();
+    }
+  };
+
+  private undo = async () => {
+    const { api, close, run } = this.ctx;
+
+    if (await run("item", () => api.undo(this.item.product_id))) {
+      close();
+    }
+  };
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "ph-item-dialog": PhItemDialog;
+  }
+}

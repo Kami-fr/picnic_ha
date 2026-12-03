@@ -186,6 +186,32 @@ async def test_search(picnic) -> None:
     )
 
 
+async def test_pages_of_the_shop(picnic) -> None:
+    fake, client, _ = picnic
+    page = search_answer()
+    for name in (
+        "promo-page-root",
+        "search-page-root",
+        "L2-category-page-root",
+        "product-details-page-root",
+    ):
+        fake.routes["GET", f"/api/15/pages/{name}"] = answer(page)
+
+    assert [p.id for p in await client.get_promotions()] == ["s1000001", "s1000003"]
+    assert await client.get_aisles() == []
+    assert len(await client.get_section("626", "826")) == 2
+    assert len(await client.get_section("626")) == 2
+    assert await client.get_place("s1") is None
+
+    assert [request["path"].rsplit("/", 1)[1] for request in fake.requests] == [
+        "promo-page-root",
+        "search-page-root",
+        "L2-category-page-root?category_id=626&l3_category_id=826",
+        "L2-category-page-root?category_id=626",
+        "product-details-page-root?id=s1&show_category_action=true",
+    ]
+
+
 async def test_barcode_follows_redirects_without_the_token(picnic) -> None:
     fake, client, _ = picnic
 

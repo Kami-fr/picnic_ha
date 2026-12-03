@@ -25,7 +25,8 @@ read the purchase history.
    slots, history, on a French account.
 1. Config flow with two-factor authentication (SMS or email).
 2. `picnic_ha.search` action, with a response (`supports_response`).
-3. Usual shopping list (name → product id) and an action that fills the cart.
-4. Purchase history: last purchase and frequency sensors.
-5. Slots as a calendar entity; a select to choose one if the API allows it.
+3. Panel: usual list by aisle, promotions, cheaper equivalents, cart, slot and
+   search; `picnic_ha.fill_cart` for automations.
+4. The chosen slot and the last hour to order as calendar events.
+5. Purchase history: last purchase and frequency sensors.
 6. An event entity for the steps of a delivery.

@@ -9,8 +9,9 @@ drops costs a blank, not the integration.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+import re
 from typing import Any
 
 
@@ -51,9 +52,55 @@ def _quantity(decorators: Any) -> int | None:
     return None
 
 
+def _price_ranges(ranges: Any) -> tuple[tuple[int, int], ...]:
+    """Read the prices that drop with the number; the first is the plain price."""
+
+    found = []
+    for item in ranges if isinstance(ranges, list) else []:
+        if not isinstance(item, dict):
+            continue
+        start, price = _int(item.get("from_quantity")), _int(item.get("price"))
+        if start is not None and start > 1 and price is not None:
+            found.append((start, price))
+    return tuple(sorted(found))
+
+
+#: "250 g", "6 x 50 cl", "1,25 L". Anything else ("10 œufs", "1 pièce 400-700 g")
+#: is left to what the app writes.
+_CONTENTS = re.compile(
+    r"(?:(\d+)\s*x\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|l|cl|ml)", re.IGNORECASE
+)
+_IN_BASE_UNIT = {
+    "kg": (1.0, "kg"),
+    "g": (0.001, "kg"),
+    "l": (1.0, "l"),
+    "cl": (0.01, "l"),
+    "ml": (0.001, "l"),
+}
+
+
+def _unit_price(price: int | None, contents: str | None) -> dict[str, Any]:
+    """Work a price per kilo or litre out, for a tile that does not write it.
+
+    The app leaves it out, or rather computes it on the phone, for the products
+    whose price drops with the number.
+    """
+
+    if price is None or not (found := _CONTENTS.fullmatch((contents or "").strip())):
+        return {}
+    factor, unit = _IN_BASE_UNIT[found[3].lower()]
+    held = int(found[1] or 1) * float(found[2].replace(",", ".")) * factor
+    return {"unit_price": round(price / 100 / held, 2), "unit": unit} if held else {}
+
+
 @dataclass(frozen=True)
 class Product:
-    """A product as a search shows it. Prices are in cents."""
+    """A product as a page shows it. Prices are in cents.
+
+    `unit_price` is in euros per `unit` ("kg", "l", "unité"...), as the app writes
+    it under the product. `price_ranges` are the prices from a number of units on,
+    and `families` the smallest categories that hold the product.
+    """
 
     id: str
     name: str | None
@@ -61,6 +108,21 @@ class Product:
     unit_quantity: str | None
     image_id: str | None
     max_count: int | None
+    unit_price: float | None = None
+    unit: str | None = None
+    promotion: str | None = None
+    old_price: int | None = None
+    price_ranges: tuple[tuple[int, int], ...] = ()
+    families: tuple[str, ...] = ()
+
+    def price_of(self, quantity: int) -> int | None:
+        """Return what so many of it cost."""
+
+        price = self.price
+        for from_quantity, lower in self.price_ranges:
+            if quantity >= from_quantity:
+                price = lower
+        return None if price is None else price * quantity
 
     @classmethod
     def from_tile(cls, tile: dict[str, Any]) -> Product | None:
@@ -75,25 +137,164 @@ class Product:
             unit_quantity=_str(tile.get("unit_quantity")),
             image_id=_str(tile.get("image_id")),
             max_count=_int(tile.get("max_count")),
+            price_ranges=_price_ranges(tile.get("price_ranges")),
         )
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Product:
+        """Read back what `dataclasses.asdict` gave, as the storage keeps it."""
+
+        ranges = data.get("price_ranges", ())
+        return cls(
+            **{
+                **data,
+                "price_ranges": tuple((start, price) for start, price in ranges),
+                "families": tuple(data.get("families", ())),
+            }
+        )
+
+
+#: The wrapper of a tile in a category page names both the product and its family.
+_TILE_ID = re.compile(r"selling-unit-(s\d+)-tile-from-category-(\d+)")
+#: "€1.18/l", sometimes wrapped in a colour: "#(#787570)€1.18/l#(#787570)".
+_UNIT_PRICE = re.compile(r"€\s?(\d+(?:[.,]\d+)?)\s?/\s?([^\W\d_]+)")
+
+
+class _PageReader:
+    """Collect the products of a page, with what is written around their tiles.
+
+    The price per kilo and the promotion are not in the tile itself but somewhere
+    in the widgets that surround it. The smallest branch that holds a single
+    product is the one whose words are about that product.
+    """
+
+    def __init__(self) -> None:
+        self.products: dict[str, Product] = {}
+        self._facts: dict[str, dict[str, Any]] = {}
+        self._families: dict[str, list[str]] = {}
+
+    def read(self, page: Any) -> list[Product]:
+        """Return the products in order, each one once."""
+
+        self._scan(page)
+        return [
+            replace(
+                product,
+                families=tuple(self._families.get(product.id, ())),
+                **{
+                    **_unit_price(product.price, product.unit_quantity),
+                    **self._facts.get(product.id, {}),
+                },
+            )
+            for product in self.products.values()
+        ]
+
+    def _scan(self, node: Any) -> tuple[set[str], dict[str, Any]]:
+        ids: set[str] = set()
+        facts: dict[str, Any] = {}
+        if isinstance(node, dict):
+            self._read_node(node, ids, facts)
+            children = list(node.values())
+        elif isinstance(node, list):
+            children = node
+        else:
+            return ids, facts
+        for child in children:
+            child_ids, child_facts = self._scan(child)
+            ids |= child_ids
+            for key, value in child_facts.items():
+                facts.setdefault(key, value)
+        if len(ids) == 1 and facts:
+            known = self._facts.setdefault(next(iter(ids)), {})
+            for key, value in facts.items():
+                known.setdefault(key, value)
+        # Words about one product, or lost between several, stay below.
+        return ids, {} if ids else facts
+
+    def _read_node(
+        self, node: dict[str, Any], ids: set[str], facts: dict[str, Any]
+    ) -> None:
+        tile = node.get("sellingUnit")
+        if node.get("type") == "SELLING_UNIT_TILE" and isinstance(tile, dict):
+            product = Product.from_tile(tile)
+            if product is not None:
+                self.products.setdefault(product.id, product)
+                ids.add(product.id)
+        if found := _TILE_ID.match(str(node.get("id"))):
+            families = self._families.setdefault(found[1], [])
+            if found[2] not in families:
+                families.append(found[2])
+        if isinstance(text := node.get("markdown"), str) and (
+            found := _UNIT_PRICE.search(text)
+        ):
+            facts["unit_price"] = float(found[1].replace(",", "."))
+            facts["unit"] = found[2]
+        if label := _str(node.get("promotion_label")):
+            facts["promotion"] = label
+            facts["old_price"] = _int(node.get("strikethrough_price"))
 
 
 def products_from_page(page: Any) -> list[Product]:
     """Return the product tiles of a page, in order, each product once."""
 
-    products: list[Product] = []
-    seen: set[str] = set()
+    return _PageReader().read(page)
+
+
+@dataclass(frozen=True)
+class Aisle:
+    """An aisle of the shop, as the app lists them."""
+
+    id: str
+    name: str
+
+
+_AISLE_ID = re.compile(r"core-list-item-category-(\d+)")
+
+
+def aisles_from_page(page: Any) -> list[Aisle]:
+    """Return the aisles in the order of the app."""
+
+    aisles: dict[str, Aisle] = {}
     for node in walk(page):
-        if node.get("type") != "SELLING_UNIT_TILE":
+        if not (found := _AISLE_ID.fullmatch(str(node.get("id")))):
             continue
-        tile = node.get("sellingUnit")
-        if not isinstance(tile, dict):
+        name = next(
+            (
+                label
+                for child in walk(node)
+                if child.get("type") == "category_tree_item"
+                and (label := _str(child.get("name")))
+            ),
+            None,
+        )
+        if name is not None:
+            aisles.setdefault(found[1], Aisle(found[1], name))
+    return list(aisles.values())
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a product stands: aisle, section of the aisle, family."""
+
+    aisle_id: str
+    section_id: str
+    family_id: str | None
+
+
+_PLACE = re.compile(r"categories/(\d+)/l2/(\d+)(?:/l3/(\d+))?")
+
+
+def place_from_page(page: Any) -> Place | None:
+    """Return where a product page says its product stands."""
+
+    for node in walk(page):
+        if node.get("id") != "category-button":
             continue
-        product = Product.from_tile(tile)
-        if product is not None and product.id not in seen:
-            seen.add(product.id)
-            products.append(product)
-    return products
+        for child in walk(node):
+            for value in child.values():
+                if isinstance(value, str) and (found := _PLACE.search(value)):
+                    return Place(found[1], found[2], found[3])
+    return None
 
 
 @dataclass(frozen=True)
@@ -148,6 +349,16 @@ class Cart:
     articles: list[CartArticle] = field(default_factory=list)
     slots: list[DeliverySlot] = field(default_factory=list)
     selected_slot_id: str | None = None
+
+    def quantity_of(self, product_id: str) -> int:
+        """Return how many of a product the cart holds."""
+
+        # An article is there even if Picnic stops saying how many times.
+        return sum(
+            article.quantity or 1
+            for article in self.articles
+            if article.id == product_id
+        )
 
     @classmethod
     def from_api(cls, data: Any) -> Cart:

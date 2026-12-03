@@ -46,6 +46,24 @@
     }
   },
   "services": {
+    "fill_cart": {
+      "name": "Remplir le panier",
+      "description": "Complète le panier Picnic jusqu'à la quantité habituelle de chaque produit. Ce qui s'y trouve déjà n'est pas ajouté une seconde fois. La commande se passe toujours dans l'application.",
+      "fields": {
+        "items": {
+          "name": "Produits",
+          "description": "Noms de produits habituels, ou identifiants de produits. Tous les produits habituels si rien n'est indiqué."
+        },
+        "quantity": {
+          "name": "Quantité",
+          "description": "Combien le panier doit contenir de chacun, à la place de la quantité habituelle."
+        },
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Le compte Picnic à utiliser. Utile seulement s'il y en a plusieurs."
+        }
+      }
+    },
     "search": {
       "name": "Rechercher des produits",
       "description": "Cherche dans le catalogue Picnic et renvoie les produits trouvés, le plus pertinent en premier, avec l'identifiant qui sert à les ajouter au panier.",
@@ -77,6 +95,15 @@
     },
     "unexpected_answer": {
       "message": "Picnic a donné une réponse inattendue : {error}"
+    },
+    "no_usual_products": {
+      "message": "Aucun produit coché dans la liste. Ouvrez le panneau Picnic HA dans la barre latérale."
+    },
+    "unknown_items": {
+      "message": "Absent des produits habituels : {items}"
+    },
+    "not_added": {
+      "message": "Picnic n'a pas tout ajouté. Il manque : {products}"
     }
   },
   "selector": {

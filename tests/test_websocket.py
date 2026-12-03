@@ -1,0 +1,257 @@
+"""The panel's commands, through Home Assistant's own connection."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+import json
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from homeassistant.components.websocket_api import DOMAIN as WEBSOCKET_DOMAIN
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+import pytest
+
+from custom_components.picnic_ha.api import PicnicAuthError, PicnicRateLimitedError
+from custom_components.picnic_ha.models import Cart
+from custom_components.picnic_ha.usual import UsualProduct
+from custom_components.picnic_ha.websocket import async_setup_websocket
+
+from .conftest import cart_answer, make_account, make_entry, product
+
+
+class Panel:
+    """A panel talking to Home Assistant."""
+
+    def __init__(self, hass: HomeAssistant, entries: list[Any]) -> None:
+        """Open the connection."""
+
+        self.hass = hass
+        self.entries = entries
+        self.messages: list[dict[str, Any]] = []
+        self._id = 0
+        self._connection = ActiveConnection(
+            logging.getLogger(__name__),
+            hass,
+            self._receive,
+            SimpleNamespace(id="user", name="Panel", is_admin=False),
+            SimpleNamespace(id="token"),
+            None,
+        )
+
+    def _receive(self, message: Any) -> None:
+        if isinstance(message, bytes):
+            message = json.loads(message)
+        # What cannot be sent as JSON never reaches a browser.
+        self.messages.append(json.loads(json.dumps(message)))
+
+    @property
+    def account(self) -> Any:
+        return self.entries[0].runtime_data
+
+    async def send(self, kind: str, **fields: Any) -> dict[str, Any]:
+        """Send a command and return its answer."""
+
+        self._id += 1
+        self._connection.async_handle(
+            {"id": self._id, "type": f"picnic_ha/{kind}", **fields}
+        )
+        # Home Assistant answers from a background task, which nothing waits for.
+        async with asyncio.timeout(5):
+            while True:
+                for message in self.messages:
+                    if message["id"] == self._id and message["type"] == "result":
+                        return message
+                await asyncio.sleep(0.005)
+
+    def states(self) -> list[dict[str, Any]]:
+        return [found["event"] for found in self.messages if found["type"] == "event"]
+
+
+@pytest.fixture
+async def panel(tmp_path: Path) -> AsyncIterator[Panel]:
+    """Return a panel on an account with coffee on its list."""
+
+    hass = HomeAssistant(str(tmp_path))
+    entry = make_entry()
+    entries = [entry]
+    hass.config_entries = SimpleNamespace(  # type: ignore[assignment]
+        async_entries=lambda *_: entries
+    )
+    account = make_account(
+        hass,
+        entry,
+        UsualProduct("s1", "Café", 1, aisle_id="2", section_id="20", family_id="f1"),
+    )
+    account.client.sections = {
+        "20": [
+            product("s1", "Café moulu", 429, 17.16),
+            product("s2", "Arabica", 342, 13.68, promotion="-30%", old_price=489),
+        ]
+    }
+    async_setup_websocket(hass)
+    assert WEBSOCKET_DOMAIN in hass.data
+    yield Panel(hass, entries)
+    await hass.async_stop(force=True)
+
+
+async def test_the_list_arrives_then_follows_every_change(panel: Panel) -> None:
+    assert (await panel.send("subscribe"))["success"]
+    assert len(panel.states()) == 1
+    assert panel.states()[0]["items"][0]["equivalent"] is None
+
+    assert (await panel.send("refresh"))["success"]
+
+    state = panel.states()[-1]
+    assert state["refreshing"] is False
+    assert state["refreshed_at"] is not None
+    assert state["aisles"][1] == {"id": "2", "name": "Crèmerie"}
+    item = state["items"][0]
+    assert (item["name"], item["product"]["price"]) == ("Café", 429)
+    assert item["equivalent"]["saving"] == 87
+    assert item["equivalent"]["product"]["old_price"] == 489
+
+
+async def test_changing_the_list(panel: Panel) -> None:
+    await panel.send("subscribe")
+    await panel.send("refresh")
+
+    await panel.send("list/update", product_id="s1", quantity=2, selected=False)
+    item = panel.states()[-1]["items"][0]
+    assert (item["quantity"], item["selected"]) == (2, False)
+
+    await panel.send(
+        "equivalent/choose", product_id="s1", equivalent_id="s2", choice="once"
+    )
+    item = panel.states()[-1]["items"][0]
+    assert item["swap"]["product"]["id"] == "s2"
+    assert item["swap"]["quantity"] == 2
+    assert item["selected"] is True
+
+    await panel.send("equivalent/undo", product_id="s1")
+    assert panel.states()[-1]["items"][0]["swap"] is None
+
+    await panel.send("list/remove", product_id="s1")
+    assert panel.states()[-1]["items"] == []
+
+
+async def test_search_then_add(panel: Panel) -> None:
+    panel.account.client.products = [product("s7", "Lait", 109, 1.09, unit="l")]
+    await panel.send("subscribe")
+
+    found = (await panel.send("search", term=" lait "))["result"]
+    assert panel.account.client.terms == ["lait"]
+    assert (found[0]["id"], found[0]["unit_price"]) == ("s7", 1.09)
+
+    assert (await panel.send("list/add", product_id="s7"))["success"]
+    assert [item["name"] for item in panel.states()[-1]["items"]] == ["Café", "Lait"]
+
+
+async def test_fill_says_what_happened(panel: Panel) -> None:
+    panel.account.items.append(UsualProduct("s3", "Thé", 2))
+    panel.account.client.cart = {"s3": 2}
+
+    result = (await panel.send("cart/fill"))["result"]
+
+    assert result == {
+        "added": [{"id": "s1", "name": "Café", "quantity": 1}],
+        "already_in_cart": [{"id": "s3", "name": "Thé", "quantity": 2}],
+        "not_added": [],
+    }
+
+
+async def test_the_cart_and_its_slots(panel: Panel) -> None:
+    async def get_cart() -> Cart:
+        return Cart.from_api(cart_answer())
+
+    panel.account.client.get_cart = get_cart
+    await panel.send("subscribe")
+    assert panel.states()[-1]["cart"] is None
+
+    await panel.send("cart")
+
+    cart = panel.states()[-1]["cart"]
+    assert (cart["total_count"], cart["total_price"]) == (3, 443)
+    assert [article["quantity"] for article in cart["articles"]] == [2, 3]
+    assert cart["selected_slot_id"] == "slot-b"
+    assert cart["slots"][0] == {
+        "id": "slot-a",
+        "start": "2026-12-04T19:50:00+01:00",
+        "end": "2026-12-04T21:40:00+01:00",
+        "cut_off": "2026-12-03T23:00:00+01:00",
+        "available": True,
+        "minimum": 5000,
+    }
+
+
+async def test_cart_changes_and_slot(panel: Panel) -> None:
+    await panel.send("cart/change", product_id="s1", change=2)
+    await panel.send("cart/change", product_id="s1", change=-1)
+    await panel.send("slot", slot_id="slot-a")
+
+    assert panel.account.client.sent == [("s1", 2), ("s1", -1)]
+    assert panel.account.client.slot == "slot-a"
+
+
+async def test_promotions(panel: Panel) -> None:
+    panel.account.client.promotions = [
+        product("s8", "Fusilli", 185, 3.7, promotion="2e moitié prix")
+    ]
+    await panel.send("refresh")
+
+    found = (await panel.send("promotions"))["result"]
+
+    assert [(one["id"], one["promotion"]) for one in found] == [
+        ("s8", "2e moitié prix")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "reauths"),
+    [
+        (PicnicAuthError("Expired"), "auth_failed", 1),
+        (PicnicRateLimitedError("60"), "rate_limited", 0),
+    ],
+)
+async def test_errors_have_a_name(
+    panel: Panel, error: Exception, code: str, reauths: int
+) -> None:
+    panel.account.client.error = error
+
+    answer = await panel.send("cart")
+
+    assert answer["error"]["code"] == code
+    assert panel.entries[0].reauths == reauths
+
+
+async def test_unknown_product_and_missing_account(panel: Panel) -> None:
+    answer = await panel.send("list/remove", product_id="s404")
+    assert answer["error"]["code"] == "unknown_product"
+
+    panel.entries[0].state = ConfigEntryState.SETUP_RETRY
+    for kind in ("cart", "subscribe"):
+        assert (await panel.send(kind))["error"]["code"] == "not_loaded"
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields"),
+    [
+        ("search", {"term": "  "}),
+        ("list/update", {"product_id": "s1", "quantity": 0}),
+        ("cart/change", {"product_id": "s1", "change": 0}),
+        (
+            "equivalent/choose",
+            {"product_id": "s1", "equivalent_id": "s2", "choice": "maybe"},
+        ),
+    ],
+)
+async def test_bad_input_goes_nowhere(
+    panel: Panel, kind: str, fields: dict[str, Any]
+) -> None:
+    assert (await panel.send(kind, **fields))["error"]["code"] == "invalid_format"
+    assert panel.account.client.terms == []
+    assert panel.account.client.sent == []

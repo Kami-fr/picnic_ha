@@ -1,0 +1,105 @@
+/** What the integration sends (see `websocket.py`). Money is in cents. */
+
+export interface Product {
+  id: string;
+  name: string;
+  price: number | null;
+  /** Lower prices from a number of units on, as `[from, price]`. */
+  price_ranges: [number, number][];
+  old_price: number | null;
+  /** The promotion in Picnic's own words: "2+1 offert". */
+  promotion: string | null;
+  unit_quantity: string | null;
+  /** In euros per `unit`. */
+  unit_price: number | null;
+  unit: string | null;
+  image_url: string | null;
+}
+
+export interface Equivalent {
+  product: Product;
+  quantity: number;
+  /** Only when both come to the same amount. */
+  saving: number | null;
+  percent: number;
+}
+
+export interface Item {
+  product_id: string;
+  name: string;
+  quantity: number;
+  selected: boolean;
+  aisle_id: string | null;
+  product: Product;
+  /** Taken this time instead of the usual product. */
+  swap: { quantity: number; product: Product } | null;
+  equivalent: Equivalent | null;
+}
+
+export interface Aisle {
+  id: string;
+  name: string;
+}
+
+export interface Article {
+  id: string;
+  name: string;
+  price: number | null;
+  quantity: number;
+  unit_quantity: string | null;
+  image_url: string | null;
+}
+
+export interface Slot {
+  id: string;
+  start: string;
+  end: string;
+  cut_off: string | null;
+  available: boolean;
+  minimum: number | null;
+}
+
+export interface Cart {
+  total_count: number | null;
+  total_price: number | null;
+  total_savings: number | null;
+  articles: Article[];
+  slots: Slot[];
+  selected_slot_id: string | null;
+}
+
+export interface State {
+  items: Item[];
+  aisles: Aisle[];
+  cart: Cart | null;
+  refreshed_at: string | null;
+  refreshing: boolean;
+}
+
+export interface Line {
+  id: string;
+  name: string;
+  quantity: number;
+}
+
+export interface FillResult {
+  added: Line[];
+  already_in_cart: Line[];
+  not_added: Line[];
+}
+
+export type Choice = "once" | "always" | "never";
+
+/** The part of Home Assistant's `hass` object the panel touches. */
+export interface HomeAssistant {
+  language: string;
+  locale?: { language: string };
+  config: { time_zone: string };
+  connection: {
+    sendMessagePromise<T>(message: Record<string, unknown>): Promise<T>;
+    subscribeMessage<T>(
+      callback: (message: T) => void,
+      message: Record<string, unknown>,
+    ): Promise<() => Promise<void>>;
+  };
+}

@@ -21,7 +21,16 @@ from urllib.parse import quote, urljoin
 
 import aiohttp
 
-from .models import Cart, DeliverySummary, Product, products_from_page
+from .models import (
+    Aisle,
+    Cart,
+    DeliverySummary,
+    Place,
+    Product,
+    aisles_from_page,
+    place_from_page,
+    products_from_page,
+)
 
 API_VERSION = "15"
 BASE_URL = "https://storefront-prod.{country}.picnicinternational.com/api/{version}"
@@ -85,6 +94,18 @@ class PicnicResponseError(PicnicError):
         super().__init__(f"Picnic answered {status} ({code or 'no code'}): {message}")
         self.status = status
         self.code = code
+
+
+def error_key(err: PicnicError) -> str:
+    """Name an error, as the translations and the panel do."""
+
+    if isinstance(err, PicnicAuthError):
+        return "auth_failed"
+    if isinstance(err, PicnicRateLimitedError):
+        return "rate_limited"
+    if isinstance(err, PicnicConnectionError):
+        return "cannot_connect"
+    return "unexpected_answer"
 
 
 @dataclass(frozen=True)
@@ -153,6 +174,8 @@ class PicnicClient:
         self._app_url = app_url or APP_URL.format(country=self._country)
         self._min_interval = min_interval
         self._lock = asyncio.Lock()
+        #: For whoever reads the cart, then changes it accordingly.
+        self.cart_lock = asyncio.Lock()
         self._last_request = 0.0
 
     @property
@@ -319,13 +342,52 @@ class PicnicClient:
 
     # Catalogue
 
+    async def _page[T](self, path: str, read: Callable[[Any], T]) -> T:
+        """Get a page of the app and read it.
+
+        Off the event loop: a page is a tree of widgets that can weigh two
+        megabytes, and walking it takes a moment.
+        """
+
+        answer = await self._request("GET", f"/pages/{path}")
+        return await asyncio.to_thread(read, answer.data)
+
     async def search(self, term: str) -> list[Product]:
         """Search products the way the app does, through its results page."""
 
-        answer = await self._request(
-            "GET", f"/pages/search-page-results?search_term={quote(term)}"
+        return await self._page(
+            f"search-page-results?search_term={quote(term)}", products_from_page
         )
-        return products_from_page(answer.data)
+
+    async def get_promotions(self) -> list[Product]:
+        """Return the products of the app's promotions page."""
+
+        return await self._page("promo-page-root", products_from_page)
+
+    async def get_aisles(self) -> list[Aisle]:
+        """Return the aisles of the shop, in the order of the app."""
+
+        return await self._page("search-page-root", aisles_from_page)
+
+    async def get_section(
+        self, section_id: str, family_id: str | None = None
+    ) -> list[Product]:
+        """Return every product of a section of an aisle, family by family."""
+
+        path = f"L2-category-page-root?category_id={quote(section_id)}"
+        if family_id is not None:
+            # The family the page opens on; it lists the others all the same.
+            path += f"&l3_category_id={quote(family_id)}"
+        return await self._page(path, products_from_page)
+
+    async def get_place(self, product_id: str) -> Place | None:
+        """Return where a product stands in the shop, from its page."""
+
+        return await self._page(
+            f"product-details-page-root?id={quote(product_id)}"
+            "&show_category_action=true",
+            place_from_page,
+        )
 
     def image_url(self, image_id: str) -> str:
         """Return the address of a product picture; nothing is sent."""
