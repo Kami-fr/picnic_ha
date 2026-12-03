@@ -1,4 +1,4 @@
-import { LitElement, html } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
@@ -13,7 +13,14 @@ import type { Article } from "../types";
 export class PhCartView extends LitElement {
   @property({ attribute: false }) public ctx!: Context;
 
-  public static styles = sharedStyles;
+  public static styles = [
+    sharedStyles,
+    css`
+      .times {
+        padding: 0 10px;
+      }
+    `,
+  ];
 
   protected render() {
     const { localize, state } = this.ctx;
@@ -31,7 +38,8 @@ export class PhCartView extends LitElement {
       <div class="card">
         ${repeat(
           state.cart.articles,
-          (article) => article.id,
+          // A gift can be the same product as one that was bought.
+          (article) => `${article.id}${article.fixed ? "-gift" : ""}`,
           (article) => this.renderArticle(article),
         )}
       </div>
@@ -39,7 +47,7 @@ export class PhCartView extends LitElement {
   }
 
   private renderArticle(article: Article) {
-    const { api, busy, format, localize, run } = this.ctx;
+    const { format } = this.ctx;
 
     return html`
       <div class="row">
@@ -49,17 +57,28 @@ export class PhCartView extends LitElement {
           <div class="muted one-line">
             ${[article.unit_quantity, format.money(article.price)].filter(Boolean).join(" · ")}
           </div>
+          ${article.promotion ? html`<span class="chip">${article.promotion}</span>` : nothing}
         </div>
-        <ph-stepper
-          .value=${article.quantity}
-          .min=${0}
-          .disabled=${busy.has(article.id)}
-          .lessLabel=${localize("less", { name: article.name })}
-          .moreLabel=${localize("plus", { name: article.name })}
-          @step=${(event: CustomEvent<number>) =>
-            run(article.id, () => api.changeCart(article.id, event.detail))}
-        ></ph-stepper>
+        ${article.fixed
+          ? html`<span class="muted times">× ${article.quantity}</span>`
+          : this.renderStepper(article)}
       </div>
+    `;
+  }
+
+  private renderStepper(article: Article) {
+    const { api, busy, localize, run } = this.ctx;
+
+    return html`
+      <ph-stepper
+        .value=${article.quantity}
+        .min=${0}
+        .disabled=${busy.has(article.id)}
+        .lessLabel=${localize("less", { name: article.name })}
+        .moreLabel=${localize("plus", { name: article.name })}
+        @step=${(event: CustomEvent<number>) =>
+          run(article.id, () => api.changeCart(article.id, event.detail))}
+      ></ph-stepper>
     `;
   }
 }

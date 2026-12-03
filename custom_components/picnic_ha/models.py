@@ -45,6 +45,27 @@ def _datetime(value: Any) -> datetime | None:
         return None
 
 
+def _dicts(value: Any) -> list[dict[str, Any]]:
+    """Return the objects of a list; none if it is not one."""
+
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
+def _decorator(node: dict[str, Any], kind: str) -> dict[str, Any]:
+    """Return what Picnic pins on a line or an article; empty without it."""
+
+    return next(
+        (
+            found
+            for found in _dicts(node.get("decorators"))
+            if found.get("type") == kind
+        ),
+        {},
+    )
+
+
 def _quantity(decorators: Any) -> int | None:
     for decorator in decorators if isinstance(decorators, list) else []:
         if isinstance(decorator, dict) and decorator.get("type") == "QUANTITY":
@@ -307,6 +328,10 @@ class CartArticle:
     quantity: int | None
     unit_quantity: str | None
     image_id: str | None
+    #: What Picnic writes next to the line: "Gratuit", "2+1 offert".
+    promotion: str | None = None
+    #: Put there by Picnic, as a gift is: it cannot be changed.
+    fixed: bool = False
 
 
 @dataclass(frozen=True)
@@ -381,9 +406,14 @@ class Cart:
         overrides = data.get("decorator_overrides")
         overrides = overrides if isinstance(overrides, dict) else {}
         articles = []
-        for node in walk(data.get("items")):
+        in_lines = [
+            (line, node) for line in _dicts(data.get("items")) for node in walk(line)
+        ]
+        for line, node in in_lines:
             if node.get("type") != "ORDER_ARTICLE" or not _str(node.get("id")):
                 continue
+            promotion = _decorator(line, "PROMO").get("text")
+            free = _decorator(line, "PRICE").get("display_price") == 0
             image_ids = node.get("image_ids")
             # The overrides are what the app's basket shows, so they win.
             quantity = _quantity(overrides.get(node["id"]))
@@ -391,12 +421,14 @@ class Cart:
                 CartArticle(
                     id=node["id"],
                     name=_str(node.get("name")),
-                    price=_int(node.get("price")),
+                    price=0 if free else _int(node.get("price")),
                     quantity=quantity or _quantity(node.get("decorators")),
                     unit_quantity=_str(node.get("unit_quantity")),
                     image_id=_str(image_ids[0])
                     if isinstance(image_ids, list) and image_ids
                     else None,
+                    promotion=_str(promotion),
+                    fixed=bool(_decorator(node, "IMMUTABLE")),
                 )
             )
         slots = [

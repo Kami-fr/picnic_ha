@@ -184,3 +184,19 @@ def test_where_a_product_stands() -> None:
     assert place_from_page(page(link + "/l3/826")) == Place("581", "626", "826")
     assert place_from_page(page(link)) == Place("581", "626", None)
     assert place_from_page(page("app.picnic://store")) is None
+
+
+def test_a_gift_is_free_and_cannot_be_changed() -> None:
+    answer = cart_answer()
+    line = answer["items"][1]
+    line["decorators"] = [
+        {"type": "PROMO", "text": "Gratuit"},
+        {"type": "PRICE", "display_price": 0},
+    ]
+    line["items"][0]["decorators"].append({"type": "IMMUTABLE"})
+
+    milk, gift = Cart.from_api(answer).articles
+
+    assert (milk.price, milk.promotion, milk.fixed) == (109, None, False)
+    assert (gift.price, gift.promotion, gift.fixed) == (0, "Gratuit", True)
+    assert gift.quantity == 3

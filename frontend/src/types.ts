@@ -45,6 +45,9 @@ export interface Article {
   id: string;
   name: string;
   price: number | null;
+  promotion: string | null;
+  /** A gift: it cannot be changed. */
+  fixed: boolean;
   quantity: number;
   unit_quantity: string | null;
   image_url: string | null;

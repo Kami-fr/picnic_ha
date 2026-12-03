@@ -23,7 +23,7 @@ let Kt = class {
     return this.cssText;
   }
 };
-const pe = (e) => new Kt(typeof e == "string" ? e : e + "", void 0, ft), y = (e, ...t) => {
+const pe = (e) => new Kt(typeof e == "string" ? e : e + "", void 0, ft), b = (e, ...t) => {
   const i = e.length === 1 ? e[0] : t.reduce((r, s, o) => r + ((n) => {
     if (n._$cssResult$ === !0) return n.cssText;
     if (typeof n == "number") return n;
@@ -525,7 +525,7 @@ Te?.({ LitElement: g });
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const b = (e) => (t, i) => {
+const y = (e) => (t, i) => {
   i !== void 0 ? i.addInitializer(() => {
     customElements.define(e, t);
   }) : customElements.define(e, t);
@@ -635,7 +635,7 @@ let W = class extends g {
     `;
   }
 };
-W.styles = y`
+W.styles = b`
     .scrim {
       position: fixed;
       inset: 0;
@@ -733,7 +733,7 @@ bt([
   v({ type: String })
 ], W.prototype, "closeLabel", 2);
 W = bt([
-  b("ph-dialog")
+  y("ph-dialog")
 ], W);
 function te(e, t) {
   let i = e.price;
@@ -783,7 +783,7 @@ function Be(e, t) {
   }
   return [...i].map(([r, s]) => ({ key: r, slots: s }));
 }
-const C = y`
+const C = b`
   :host {
     --ph-primary: var(--primary-color, #03a9f4);
     --ph-on-primary: var(--text-primary-color, #fff);
@@ -1052,7 +1052,7 @@ let K = class extends g {
 };
 K.styles = [
   C,
-  y`
+  b`
       .row {
         min-height: 84px;
         padding: 8px 0;
@@ -1086,7 +1086,7 @@ yt([
   v({ attribute: !1 })
 ], K.prototype, "item", 2);
 K = yt([
-  b("ph-equivalent-dialog")
+  y("ph-equivalent-dialog")
 ], K);
 var We = Object.defineProperty, Ke = Object.getOwnPropertyDescriptor, xt = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? Ke(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -1138,7 +1138,7 @@ let G = class extends g {
 };
 G.styles = [
   C,
-  y`
+  b`
       .row {
         min-height: 84px;
         padding: 8px 0;
@@ -1188,7 +1188,7 @@ xt([
   v({ attribute: !1 })
 ], G.prototype, "item", 2);
 G = xt([
-  b("ph-item-dialog")
+  y("ph-item-dialog")
 ], G);
 var Ge = Object.defineProperty, Ye = Object.getOwnPropertyDescriptor, wt = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? Ye(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -1253,7 +1253,7 @@ let Y = class extends g {
 };
 Y.styles = [
   C,
-  y`
+  b`
       .days {
         display: flex;
         gap: 8px;
@@ -1331,7 +1331,7 @@ wt([
   x()
 ], Y.prototype, "day", 2);
 Y = wt([
-  b("ph-slot-dialog")
+  y("ph-slot-dialog")
 ], Y);
 class Je {
   constructor(t) {
@@ -1711,7 +1711,7 @@ let E = class extends g {
     this.dispatchEvent(new CustomEvent("step", { detail: e }));
   }
 };
-E.styles = y`
+E.styles = b`
     :host {
       flex: none;
       display: flex;
@@ -1775,7 +1775,7 @@ H([
   v({ type: String })
 ], E.prototype, "moreLabel", 2);
 E = H([
-  b("ph-stepper")
+  y("ph-stepper")
 ], E);
 var di = Object.defineProperty, hi = Object.getOwnPropertyDescriptor, se = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? hi(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -1790,41 +1790,56 @@ let rt = class extends g {
       <div class="card">
         ${ct(
       t.cart.articles,
-      (i) => i.id,
+      // A gift can be the same product as one that was bought.
+      (i) => `${i.id}${i.fixed ? "-gift" : ""}`,
       (i) => this.renderArticle(i)
     )}
       </div>
     ` : a`<div class="empty">${e("loading")}</div>`;
   }
   renderArticle(e) {
-    const { api: t, busy: i, format: r, localize: s, run: o } = this.ctx;
+    const { format: t } = this.ctx;
     return a`
       <div class="row">
         ${k(e.image_url)}
         <div class="grow">
           <div class="name two">${e.name}</div>
           <div class="muted one-line">
-            ${[e.unit_quantity, r.money(e.price)].filter(Boolean).join(" · ")}
+            ${[e.unit_quantity, t.money(e.price)].filter(Boolean).join(" · ")}
           </div>
+          ${e.promotion ? a`<span class="chip">${e.promotion}</span>` : h}
         </div>
-        <ph-stepper
-          .value=${e.quantity}
-          .min=${0}
-          .disabled=${i.has(e.id)}
-          .lessLabel=${s("less", { name: e.name })}
-          .moreLabel=${s("plus", { name: e.name })}
-          @step=${(n) => o(e.id, () => t.changeCart(e.id, n.detail))}
-        ></ph-stepper>
+        ${e.fixed ? a`<span class="muted times">× ${e.quantity}</span>` : this.renderStepper(e)}
       </div>
     `;
   }
+  renderStepper(e) {
+    const { api: t, busy: i, localize: r, run: s } = this.ctx;
+    return a`
+      <ph-stepper
+        .value=${e.quantity}
+        .min=${0}
+        .disabled=${i.has(e.id)}
+        .lessLabel=${r("less", { name: e.name })}
+        .moreLabel=${r("plus", { name: e.name })}
+        @step=${(o) => s(e.id, () => t.changeCart(e.id, o.detail))}
+      ></ph-stepper>
+    `;
+  }
 };
-rt.styles = C;
+rt.styles = [
+  C,
+  b`
+      .times {
+        padding: 0 10px;
+      }
+    `
+];
 se([
   v({ attribute: !1 })
 ], rt.prototype, "ctx", 2);
 rt = se([
-  b("ph-cart-view")
+  y("ph-cart-view")
 ], rt);
 var pi = Object.defineProperty, ui = Object.getOwnPropertyDescriptor, re = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? ui(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -1910,7 +1925,7 @@ let ot = class extends g {
 };
 ot.styles = [
   C,
-  y`
+  b`
       /* The box is 22 pixels; what answers to the finger is the whole cell. */
       .tick {
         width: 40px;
@@ -1993,7 +2008,7 @@ re([
   v({ attribute: !1 })
 ], ot.prototype, "ctx", 2);
 ot = re([
-  b("ph-list-view")
+  y("ph-list-view")
 ], ot);
 var mi = Object.defineProperty, fi = Object.getOwnPropertyDescriptor, Pt = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? fi(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -2043,7 +2058,7 @@ let J = class extends g {
 };
 J.styles = [
   C,
-  y`
+  b`
       :host {
         display: block;
       }
@@ -2061,7 +2076,7 @@ Pt([
   v({ attribute: !1 })
 ], J.prototype, "product", 2);
 J = Pt([
-  b("ph-product-row")
+  y("ph-product-row")
 ], J);
 var vi = Object.defineProperty, $i = Object.getOwnPropertyDescriptor, Ct = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? $i(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -2155,7 +2170,7 @@ Ct([
   x()
 ], Q.prototype, "products", 2);
 Q = Ct([
-  b("ph-promotions-view")
+  y("ph-promotions-view")
 ], Q);
 var gi = Object.defineProperty, _i = Object.getOwnPropertyDescriptor, St = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? _i(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -2213,7 +2228,7 @@ let X = class extends g {
 };
 X.styles = [
   C,
-  y`
+  b`
       :host {
         display: block;
       }
@@ -2295,7 +2310,7 @@ St([
   x()
 ], X.prototype, "products", 2);
 X = St([
-  b("ph-search-view")
+  y("ph-search-view")
 ], X);
 var bi = Object.defineProperty, yi = Object.getOwnPropertyDescriptor, w = (e, t, i, r) => {
   for (var s = r > 1 ? void 0 : r ? yi(t, i) : t, o = e.length - 1, n; o >= 0; o--)
@@ -2522,7 +2537,7 @@ let _ = class extends g {
 };
 _.styles = [
   C,
-  y`
+  b`
       :host {
         display: flex;
         flex-direction: column;
@@ -2703,7 +2718,7 @@ w([
   x()
 ], _.prototype, "busy", 2);
 _ = w([
-  b("picnic-ha-panel")
+  y("picnic-ha-panel")
 ], _);
 export {
   _ as PicnicHaPanel

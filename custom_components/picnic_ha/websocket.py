@@ -295,6 +295,8 @@ def _describe_cart(account: Account, cart: Cart) -> Message:
                 "id": article.id,
                 "name": article.name or article.id,
                 "price": article.price,
+                "promotion": article.promotion,
+                "fixed": article.fixed,
                 "quantity": article.quantity or 1,
                 "unit_quantity": article.unit_quantity,
                 "image_url": _image(account, article.image_id),
