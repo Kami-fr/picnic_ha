@@ -80,6 +80,8 @@ class Account:
         self.cart: Cart | None = None
         self.refreshed_at: datetime | None = None
         self.refreshing = False
+        #: Unloaded: another object speaks for the account from now on.
+        self.closed = False
         self._hass = hass
         self._entry = entry
         self._attempted_at: datetime | None = None
@@ -126,9 +128,11 @@ class Account:
         )
 
     async def async_unload(self) -> None:
-        """Write what still waits to be."""
+        """Write what still waits to be, and say that this is over."""
 
         await self._list_store.async_save(self._list_data())
+        self.closed = True
+        self._changed()
 
     async def async_remove(self) -> None:
         """Forget everything, when the account is removed."""
@@ -176,6 +180,35 @@ class Account:
         self._entry.async_create_background_task(
             self._hass, work, f"{DOMAIN} {what} {self._entry.entry_id}"
         )
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Return what helps to understand a problem, nothing of the person."""
+
+        stock = [product.available for product in self._products.values()]
+        return {
+            "refreshed_at": self.refreshed_at and self.refreshed_at.isoformat(),
+            "attempted_at": self._attempted_at and self._attempted_at.isoformat(),
+            "refreshing": self.refreshing,
+            "aisles": len(self.aisles),
+            "products": len(self._products),
+            "promotions": len(self._promotions),
+            "new_products": sum(p.is_new for p in self._products.values()),
+            "stock": {
+                "available": stock.count(True),
+                "out_of_stock": stock.count(False),
+                "unknown": stock.count(None),
+            },
+            "items": [
+                {
+                    **item.as_dict(),
+                    "out_of_stock": self.is_out_of_stock(item),
+                    "known": asdict(product)
+                    if (product := self.product(item.product_id))
+                    else None,
+                }
+                for item in self.items
+            ],
+        }
 
     # Prices, promotions, places
 

@@ -9,6 +9,7 @@ tolerant models in `models.py`. Each call was checked on a French account with
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -56,6 +57,9 @@ MIN_INTERVAL = 1.5
 #: Seconds without a request after a 429 that does not say how long to wait.
 DEFAULT_PAUSE = 600.0
 TIMEOUT = aiohttp.ClientTimeout(total=30)
+#: How many requests, and how many failures, the diagnostics tell about.
+KEPT_REQUESTS = 50
+KEPT_FAILURES = 20
 #: A barcode link goes through two redirects; more means something changed.
 MAX_REDIRECTS = 5
 _GTIN_PRODUCT_ID = re.compile(r";id=([^;&/?]+)")
@@ -200,6 +204,9 @@ class PicnicClient:
         self._last_request = 0.0
         # Set by a 429: nothing leaves before.
         self._resume_at = 0.0
+        #: The last requests, and the last that failed, for the diagnostics.
+        self.requests: deque[dict[str, Any]] = deque(maxlen=KEPT_REQUESTS)
+        self.failures: deque[dict[str, Any]] = deque(maxlen=KEPT_FAILURES)
 
     @property
     def token(self) -> str | None:
@@ -213,9 +220,51 @@ class PicnicClient:
 
         return self._device_id
 
+    @property
+    def pause(self) -> float:
+        """Return the seconds left of the pause Picnic asked for."""
+
+        return max(0.0, self._resume_at - time.monotonic())
+
     # Transport
 
     async def _request(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        *,
+        authenticated: bool = True,
+        follow_redirects: bool = True,
+    ) -> _Answer:
+        """Send one request, and remember how it went."""
+
+        # Neither what was sent nor what came back: both can be personal.
+        note: dict[str, Any] = {
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "request": f"{method} {path}",
+        }
+        try:
+            answer = await self._send(
+                method,
+                path,
+                body,
+                authenticated=authenticated,
+                follow_redirects=follow_redirects,
+            )
+        except PicnicError as err:
+            note["error"] = type(err).__name__
+            if isinstance(err, PicnicResponseError):
+                note |= {"status": err.status, "code": err.code}
+            self.failures.append(note)
+            raise
+        else:
+            note["status"] = answer.status
+        finally:
+            self.requests.append(note)
+        return answer
+
+    async def _send(
         self,
         method: str,
         path: str,
@@ -243,8 +292,8 @@ class PicnicClient:
 
         async with self._lock:
             # Checked in turn: what was already waiting must not leave either.
-            if (pause := self._resume_at - time.monotonic()) > 0:
-                raise PicnicRateLimitedError(str(math.ceil(pause)))
+            if self.pause:
+                raise PicnicRateLimitedError(str(math.ceil(self.pause)))
             wait = self._min_interval - (time.monotonic() - self._last_request)
             if wait > 0:
                 await asyncio.sleep(wait)

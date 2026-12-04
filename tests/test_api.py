@@ -320,6 +320,25 @@ async def test_other_errors(picnic) -> None:
     assert (caught.value.status, caught.value.code) == (500, "SERVER_ERROR")
 
 
+async def test_the_last_requests_are_remembered_without_their_contents(picnic) -> None:
+    fake, client, _ = picnic
+    fake.routes["GET", "/api/15/cart"] = answer(cart_answer())
+    fake.routes["POST", "/api/15/cart/add_product"] = answer(
+        {"error": {"code": "UNAVAILABLE", "message": "Private words"}}, status=400
+    )
+
+    await client.get_cart()
+    with pytest.raises(PicnicResponseError):
+        await client.add_product("s1")
+
+    read, refused = client.requests
+    assert (read["request"], read["status"]) == ("GET /cart", 200)
+    assert refused["request"] == "POST /cart/add_product"
+    assert (refused["status"], refused["code"]) == (400, "UNAVAILABLE")
+    assert list(client.failures) == [refused]
+    assert "Private words" not in str(refused)
+
+
 async def test_no_token_no_request(picnic) -> None:
     fake, client, _ = picnic
     client._token = None

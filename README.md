@@ -49,7 +49,7 @@ several units ("2+1 free") are shown, but not counted in the comparison.
 
 Prices, promotions, aisles and the stock of the list are read once a day, one
 page at a time, with one small search per product of the list for its stock, and
-whenever *Read the prices again* is pressed in the menu.
+whenever *Update prices and stock* is pressed in the menu.
 
 ## The calendar
 
@@ -105,6 +105,14 @@ It tops the cart up: what is already there is not added again, so running it
 twice changes nothing. The response lists what was `added`, `already_in_cart`,
 `not_added` (Picnic refused it) and `out_of_stock` (not even tried), with the
 cart's `total_count` and `total_price`. Without `response_variable`, the action fails if a product is missing at the end.
+
+## Reporting a problem
+
+On the integration's page, *Download diagnostics* in the menu of the account
+gives a file to attach to an issue: what is known of the prices and the stock,
+the products of the list and of the cart, and how the last requests to Picnic
+went, searched words included. The login, the session, the address and the
+delivery slots are not in it. Read it before posting it all the same.
 
 ## Planned features
 
