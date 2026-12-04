@@ -5,7 +5,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { details, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { byAisle, taken } from "../services/list";
+import { byAisle, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { Equivalent, Item } from "../types";
 
@@ -122,10 +122,8 @@ export class PhListView extends LitElement {
   }
 
   private renderItem(item: Item) {
-    const { api, format, localize, open, run } = this.ctx;
+    const { change, format, localize, open } = this.ctx;
     const { product, quantity } = taken(item);
-    const update = (changes: Parameters<typeof api.update>[1]) =>
-      run(item.product_id, () => api.update(item.product_id, changes));
 
     return html`
       <div>
@@ -138,7 +136,7 @@ export class PhListView extends LitElement {
               aria-label=${localize("select", { name: item.name })}
               .checked=${item.selected}
               @change=${(event: Event) =>
-                update({ selected: (event.target as HTMLInputElement).checked })}
+                change(item, { selected: (event.target as HTMLInputElement).checked })}
             />
           </label>
           <button class="open" @click=${() => open({ kind: "item", id: item.product_id })}>
@@ -155,7 +153,7 @@ export class PhListView extends LitElement {
                 .lessLabel=${localize("less", { name: item.name })}
                 .moreLabel=${localize("plus", { name: item.name })}
                 @step=${(event: CustomEvent<number>) =>
-                  update({ quantity: quantity + event.detail })}
+                  change(item, stepped(item, event.detail))}
               ></ph-stepper>`
             : html`<span class="muted times">× ${quantity}</span>`}
         </div>

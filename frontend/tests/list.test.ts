@@ -11,6 +11,8 @@ import {
   priceOf,
   selectedSlot,
   slotDays,
+  stepped,
+  withAsked,
 } from "../src/services/list";
 import { LANGUAGES, counted, errorText, localizer } from "../src/services/localize";
 import type { Item, Product, Slot, State } from "../src/types";
@@ -121,6 +123,38 @@ describe("the list", () => {
 
     expect(onPromotion([mine, other, cheap])).toEqual([mine]);
     expect(cheaperOnPromotion([mine, other, cheap])).toEqual([other]);
+  });
+});
+
+describe("what was just asked", () => {
+  it("counts every press of a quick series", () => {
+    let items = [item("milk", 109, { quantity: 2 })];
+
+    for (const change of [1, 1, 1, -1]) {
+      const asked = { selected: items[0].selected, quantity: items[0].quantity };
+
+      items = withAsked(items, new Map([["milk", { ...asked, ...stepped(items[0], change) }]]));
+    }
+
+    expect(items[0].quantity).toBe(4);
+  });
+
+  it("changes the number of the swap when there is one", () => {
+    const swap = { quantity: 1, product: product("other", 342), for_stock: false };
+    const [changed, untouched] = withAsked(
+      [item("coffee", 429, { swap }), item("milk", 109)],
+      new Map([["coffee", { selected: true, quantity: 3 }]]),
+    );
+
+    expect([changed.quantity, changed.swap?.quantity]).toEqual([1, 3]);
+    expect(untouched.quantity).toBe(1);
+  });
+
+  it("unticks at zero, and ticks again with the number kept", () => {
+    expect(stepped(item("milk", 109), -1)).toEqual({ selected: false });
+    expect(stepped(item("milk", 109, { quantity: 3, selected: false }), 1)).toEqual({
+      selected: true,
+    });
   });
 });
 

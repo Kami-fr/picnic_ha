@@ -4,11 +4,17 @@ import type { Choice, FillResult, HomeAssistant, NewProducts, Product, State } f
 export class PicnicApi {
   public constructor(private readonly hass: () => HomeAssistant) {}
 
-  /** Hear the whole state now, then after every change. */
-  public subscribe(callback: (state: State) => void): Promise<() => Promise<void>> {
-    return this.hass().connection.subscribeMessage<State>(callback, {
-      type: "picnic_ha/subscribe",
-    });
+  /**
+   * Hear the whole state now, then after every change; `null` once the account is
+   * unloaded. Whoever subscribes does it again after a lost connection: Home
+   * Assistant can be back before the integration is.
+   */
+  public subscribe(callback: (state: State | null) => void): Promise<() => Promise<void>> {
+    return this.hass().connection.subscribeMessage<State | null>(
+      callback,
+      { type: "picnic_ha/subscribe" },
+      { resubscribe: false },
+    );
   }
 
   public refresh = () => this.send<void>("refresh");

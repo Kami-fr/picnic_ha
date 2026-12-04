@@ -93,7 +93,11 @@ def _handler(work: Work) -> Any:
 def _subscribe(
     hass: HomeAssistant, connection: ActiveConnection, message: Message
 ) -> None:
-    """Send the list now, then after every change."""
+    """Send the list now, then after every change.
+
+    Nothing at all once the account is unloaded: the panel subscribes again, to
+    the one that takes over.
+    """
 
     if (entry := _entry(hass, message)) is None:
         connection.send_error(message["id"], "not_loaded", "No Picnic account")
@@ -103,7 +107,9 @@ def _subscribe(
     @callback
     def send() -> None:
         connection.send_message(
-            websocket_api.event_message(message["id"], state(account))
+            websocket_api.event_message(
+                message["id"], None if account.closed else state(account)
+            )
         )
 
     connection.subscriptions[message["id"]] = account.async_listen(send)

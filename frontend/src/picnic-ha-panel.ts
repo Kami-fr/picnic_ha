@@ -10,10 +10,19 @@ import "./dialogs/ph-slot-dialog";
 import "./dialogs/ph-substitute-dialog";
 import { PicnicApi } from "./services/api";
 import { Formatter } from "./services/format";
-import { buyableItems, chosenSlot, listTotal, selectedItems, selectedSlot } from "./services/list";
+import {
+  buyableItems,
+  chosenSlot,
+  listTotal,
+  selectedItems,
+  selectedSlot,
+  taken,
+  withAsked,
+  type Asked,
+} from "./services/list";
 import { counted, errorText, localizer, type Localizer } from "./services/localize";
 import { sharedStyles } from "./styles";
-import type { FillResult, HomeAssistant, Line, State } from "./types";
+import type { FillResult, HomeAssistant, Item, Line, State } from "./types";
 import "./views/ph-cart-view";
 import "./views/ph-list-view";
 import "./views/ph-new-view";
@@ -26,6 +35,9 @@ const VIEWS: View[] = ["my_list", "promotions", "new_products", "cart"];
 
 /** Marks the step of the browser's history an open dialog borrows. */
 const OVERLAY = "picnicHaOverlay";
+
+/** Until the next try, while the account is not there. Home Assistant is asked, not Picnic. */
+const RETRY_AFTER = 5000;
 
 /**
  * Root of the panel. Home Assistant sets `hass` and `narrow` on it.
@@ -54,6 +66,9 @@ export class PicnicHaPanel extends LitElement {
 
   @state() private busy: ReadonlySet<string> = new Set();
 
+  /** What was asked of the items and not answered yet, by product id. */
+  @state() private asked: ReadonlyMap<string, Asked> = new Map();
+
   private readonly api = new PicnicApi(() => this.hass);
 
   private localize: Localizer = localizer("en");
@@ -62,7 +77,12 @@ export class PicnicHaPanel extends LitElement {
 
   private ctx?: Context;
 
-  private unsubscribe?: Promise<(() => Promise<void>) | undefined>;
+  private unsubscribe?: Promise<() => Promise<void>>;
+
+  /** Hears the current subscription; what an older one still says is ignored. */
+  private hear?: (data: State | null) => void;
+
+  private retry?: ReturnType<typeof setTimeout>;
 
   public static styles = [
     sharedStyles,
@@ -228,36 +248,72 @@ export class PicnicHaPanel extends LitElement {
 
     // Home Assistant keeps the element and puts it back on the next visit.
     if (this.hasUpdated) {
-      this.start();
+      this.enter();
     }
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener("popstate", this.onPop);
-    void this.unsubscribe?.then((stop) => stop?.());
-    this.unsubscribe = undefined;
+    this.hass.connection.removeEventListener("ready", this.restart);
+    this.stop();
     this.clearOverlay();
   }
 
   protected firstUpdated(): void {
+    this.enter();
+  }
+
+  private enter() {
+    this.hass.connection.addEventListener("ready", this.restart);
     this.start();
   }
 
   private start() {
-    this.error = undefined;
-    this.unsubscribe = this.api
-      .subscribe((data) => {
-        this.data = data;
-      })
-      .catch((error: unknown) => {
-        this.error = error;
+    const hear = (data: State | null) => {
+      if (this.hear !== hear) {
+        return;
+      }
 
-        return undefined;
-      });
-    // The cart moves in the Picnic app too: read it again at every visit.
-    void this.unsubscribe.then((stop) => stop && this.run("cart", this.api.readCart));
+      if (data) {
+        this.data = data;
+        this.error = undefined;
+      } else {
+        this.restart();
+      }
+    };
+
+    this.hear = hear;
+    this.unsubscribe = this.api.subscribe(hear);
+    this.unsubscribe.then(
+      () => {
+        // The cart moves in the Picnic app too: read it again at every visit.
+        if (this.hear === hear) {
+          void this.run("cart", this.api.readCart);
+        }
+      },
+      (error: unknown) => {
+        if (this.hear === hear) {
+          this.error = error;
+          this.retry = setTimeout(this.restart, RETRY_AFTER);
+        }
+      },
+    );
   }
+
+  private stop() {
+    clearTimeout(this.retry);
+    this.hear = undefined;
+    // It may never have started, or have gone with its connection.
+    this.unsubscribe?.then((stop) => stop()).catch(() => undefined);
+    this.unsubscribe = undefined;
+  }
+
+  /** The connection is back, or the account was loaded again. */
+  private restart = () => {
+    this.stop();
+    this.start();
+  };
 
   protected willUpdate(changed: PropertyValues): void {
     const language = this.hass.locale?.language ?? this.hass.language;
@@ -269,14 +325,18 @@ export class PicnicHaPanel extends LitElement {
       this.ctx = undefined;
     }
 
-    if (this.data && (!this.ctx || changed.has("data") || changed.has("busy"))) {
+    if (
+      this.data &&
+      (!this.ctx || changed.has("data") || changed.has("busy") || changed.has("asked"))
+    ) {
       this.ctx = {
         api: this.api,
-        state: this.data,
+        state: { ...this.data, items: withAsked(this.data.items, this.asked) },
         localize: this.localize,
         format: this.format,
         busy: this.busy,
         run: this.run,
+        change: this.change,
         notify: this.notify,
         open: this.open,
         close: this.close,
@@ -287,6 +347,10 @@ export class PicnicHaPanel extends LitElement {
   // What the views ask for
 
   private run = async (key: string, action: () => Promise<unknown>): Promise<boolean> => {
+    if (this.busy.has(key)) {
+      return false;
+    }
+
     this.busy = new Set([...this.busy, key]);
 
     try {
@@ -299,6 +363,24 @@ export class PicnicHaPanel extends LitElement {
       return false;
     } finally {
       this.busy = new Set([...this.busy].filter((other) => other !== key));
+    }
+  };
+
+  private change = async (item: Item, changes: Partial<Asked>): Promise<void> => {
+    const id = item.product_id;
+    const asked = { selected: item.selected, quantity: taken(item).quantity, ...changes };
+
+    this.asked = new Map(this.asked).set(id, asked);
+
+    try {
+      await this.api.update(id, changes);
+    } catch (error) {
+      this.notify(errorText(this.localize, error));
+    } finally {
+      // The new state came before the answer. A later press has its own to wait for.
+      if (this.asked.get(id) === asked) {
+        this.asked = new Map([...this.asked].filter(([other]) => other !== id));
+      }
     }
   };
 
@@ -331,9 +413,12 @@ export class PicnicHaPanel extends LitElement {
 
   /** Close what is open, and give its step of the history back. */
   private close = () => {
+    const opened = this.dialog !== undefined || this.searching;
+
     this.clearOverlay();
 
-    if (history.state?.[OVERLAY] === true) {
+    // Only once: going back takes a moment, and twice would leave the panel.
+    if (opened && history.state?.[OVERLAY] === true) {
       history.back();
     }
   };
@@ -519,7 +604,7 @@ export class PicnicHaPanel extends LitElement {
   }
 
   private renderListTotal() {
-    const { items } = this.data!;
+    const { items } = this.ctx!.state;
     const ticked = selectedItems(items).length;
     const count = buyableItems(items).length;
     const missing = ticked - count;

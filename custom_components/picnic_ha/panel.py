@@ -24,6 +24,8 @@ BUNDLE = Path(__file__).parent / "www" / "index.js"
 # A static path lives for the whole run: registering it again on a reload would
 # add a second route to the router.
 _STATIC_REGISTERED = f"{DOMAIN}_static_registered"
+# The address of the bundle the panel on the sidebar was registered with.
+_PANEL_REGISTERED = f"{DOMAIN}_panel_registered"
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:
@@ -36,7 +38,10 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         hass.data[_STATIC_REGISTERED] = True
 
     module_url = await hass.async_add_executor_job(_module_url)
-    # Registering twice under one path raises; a second account must not.
+    if hass.data.get(_PANEL_REGISTERED) == module_url:
+        # A second account, or the same one loaded again: taking the panel away,
+        # even for a moment, sends whoever looks at it to the home page.
+        return
     async_unregister_panel(hass)
     await panel_custom.async_register_panel(
         hass,
@@ -48,12 +53,14 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         require_admin=False,
         config={},
     )
+    hass.data[_PANEL_REGISTERED] = module_url
 
 
 @callback
 def async_unregister_panel(hass: HomeAssistant) -> None:
     """Take the panel off the sidebar."""
 
+    hass.data.pop(_PANEL_REGISTERED, None)
     frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
 
 

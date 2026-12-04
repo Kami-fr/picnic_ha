@@ -27,7 +27,8 @@ export class PhNewView extends LitElement {
   }
 
   private async load() {
-    await this.ctx.run("new", async () => {
+    // Its own key: a second reading must not be taken for a double tap.
+    await this.ctx.run(`new ${this.readAt}`, async () => {
       this.products = await this.ctx.api.newProducts();
     });
   }

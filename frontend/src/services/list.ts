@@ -21,6 +21,43 @@ export function taken(item: Item): { product: Product; quantity: number } {
   return item.swap ?? { product: item.product, quantity: item.quantity };
 }
 
+/** What was just asked of an item. */
+export interface Asked {
+  selected: boolean;
+  quantity: number;
+}
+
+/** The items as they were asked to be, before the answer comes back. */
+export function withAsked(items: Item[], asked: ReadonlyMap<string, Asked>): Item[] {
+  return items.map((item) => {
+    const wanted = asked.get(item.product_id);
+
+    if (!wanted) {
+      return item;
+    }
+
+    const { selected, quantity } = wanted;
+
+    return item.swap
+      ? { ...item, selected, swap: { ...item.swap, quantity } }
+      : { ...item, selected, quantity };
+  });
+}
+
+/**
+ * What a press on plus or minus asks for. Zero is an item that is not ticked:
+ * it keeps its number, and the plus takes it again with it.
+ */
+export function stepped(item: Item, change: number): Partial<Asked> {
+  const next = taken(item).quantity + change;
+
+  if (!item.selected || next <= 0) {
+    return { selected: change > 0 };
+  }
+
+  return { quantity: next };
+}
+
 export function selectedItems(items: Item[]): Item[] {
   return items.filter((item) => item.selected);
 }

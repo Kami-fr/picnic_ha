@@ -120,6 +120,10 @@ export interface HomeAssistant {
     subscribeMessage<T>(
       callback: (message: T) => void,
       message: Record<string, unknown>,
+      options?: { resubscribe?: boolean },
     ): Promise<() => Promise<void>>;
+    /** "ready": the connection is back after it was lost. */
+    addEventListener(event: "ready", callback: () => void): void;
+    removeEventListener(event: "ready", callback: () => void): void;
   };
 }

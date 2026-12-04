@@ -13,8 +13,8 @@ const EN = {
   more: "More",
   close: "Close",
   loading: "Loading…",
-  refresh_prices: "Read the prices again",
-  refreshing: "Reading the prices…",
+  refresh_prices: "Update prices and stock",
+  refreshing: "Updating prices and stock…",
   refreshed: "Prices of {when}",
   never_refreshed: "Prices not read yet",
 
@@ -114,8 +114,8 @@ const FR: Record<Key, string> = {
   more: "Plus",
   close: "Fermer",
   loading: "Chargement…",
-  refresh_prices: "Relire les prix",
-  refreshing: "Lecture des prix…",
+  refresh_prices: "Mettre à jour prix et stock",
+  refreshing: "Mise à jour des prix et du stock…",
   refreshed: "Prix du {when}",
   never_refreshed: "Prix pas encore lus",
 

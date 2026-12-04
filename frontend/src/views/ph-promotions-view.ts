@@ -6,7 +6,7 @@ import { details, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-product-row";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { cheaperOnPromotion, onPromotion, taken } from "../services/list";
+import { cheaperOnPromotion, onPromotion, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { Item, Product } from "../types";
 
@@ -30,7 +30,8 @@ export class PhPromotionsView extends LitElement {
   }
 
   private async load() {
-    await this.ctx.run("promotions", async () => {
+    // Its own key: a second reading must not be taken for a double tap.
+    await this.ctx.run(`promotions ${this.readAt}`, async () => {
       this.products = await this.ctx.api.promotions();
     });
   }
@@ -75,22 +76,10 @@ export class PhPromotionsView extends LitElement {
   }
 
   private renderMine(item: Item) {
-    const { api, format, localize, run } = this.ctx;
+    const { change, format, localize } = this.ctx;
     const { product, quantity } = taken(item);
     // Not ticked is zero here: the plus takes it again, the minus lets it go.
     const value = item.selected ? quantity : 0;
-    const step = (change: number) => {
-      const next = value + change;
-
-      return run(item.product_id, () =>
-        api.update(
-          item.product_id,
-          next === 0 || !item.selected
-            ? { selected: next > 0 }
-            : { quantity: next },
-        ),
-      );
-    };
 
     return html`
       <div class="row">
@@ -105,7 +94,7 @@ export class PhPromotionsView extends LitElement {
           .min=${0}
           .lessLabel=${localize("less", { name: item.name })}
           .moreLabel=${localize("plus", { name: item.name })}
-          @step=${(event: CustomEvent<number>) => step(event.detail)}
+          @step=${(event: CustomEvent<number>) => change(item, stepped(item, event.detail))}
         ></ph-stepper>
       </div>
     `;

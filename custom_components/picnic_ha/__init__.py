@@ -84,18 +84,27 @@ async def async_unload_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) ->
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     await entry.runtime_data.async_unload()
-    # Every account shares the panel: the last one to leave takes it away.
+    # Loaded again in a moment otherwise: the panel waits for it.
+    if entry.disabled_by is not None:
+        _leave_panel(hass, entry)
+
+    return True
+
+
+@callback
+def _leave_panel(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> None:
+    """Take the panel away with the last account: they all share it."""
+
     if not any(
         other.entry_id != entry.entry_id
         for other in hass.config_entries.async_loaded_entries(DOMAIN)
     ):
         async_unregister_panel(hass)
 
-    return True
-
 
 async def async_remove_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> None:
     """Forget the list of an account that is removed."""
 
+    _leave_panel(hass, entry)
     client = PicnicClient(async_get_clientsession(hass), entry.data[CONF_COUNTRY_CODE])
     await Account(hass, entry, client).async_remove()

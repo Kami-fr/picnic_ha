@@ -6,13 +6,14 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 import pytest
 
 from custom_components import picnic_ha
+from custom_components.picnic_ha import panel
 from custom_components.picnic_ha.api import (
     PicnicAuthError,
     PicnicClient,
@@ -20,7 +21,7 @@ from custom_components.picnic_ha.api import (
     PicnicRateLimitedError,
 )
 
-from .conftest import make_entry
+from .conftest import make_account, make_entry
 
 
 @pytest.fixture
@@ -80,3 +81,45 @@ async def test_a_rate_limit_at_start_is_not_tried_again(
     for stop in entry.stops:
         stop()
     assert entry.runtime_data.cart is None
+
+
+@pytest.mark.parametrize(
+    ("disabled_by", "others", "removed"),
+    [(None, [], 0), ("user", [], 1), ("user", [make_entry("two")], 0)],
+)
+async def test_the_panel_stays_while_an_account_is_loaded_again(
+    hass: HomeAssistant,
+    entry: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    disabled_by: str | None,
+    others: list[Any],
+    removed: int,
+) -> None:
+    unregister = Mock()
+    monkeypatch.setattr(picnic_ha, "async_unregister_panel", unregister)
+    hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+    hass.config_entries.async_loaded_entries = lambda _: [entry, *others]
+    entry.disabled_by = disabled_by
+    make_account(hass, entry)
+
+    assert await picnic_ha.async_unload_entry(hass, entry) is True
+
+    assert unregister.call_count == removed
+
+
+async def test_the_panel_is_registered_once(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    register, remove = AsyncMock(), Mock()
+    monkeypatch.setattr(panel.panel_custom, "async_register_panel", register)
+    monkeypatch.setattr(panel.frontend, "async_remove_panel", remove)
+    hass.http = SimpleNamespace(async_register_static_paths=AsyncMock())
+
+    await panel.async_register_panel(hass)
+    remove.reset_mock()
+    await panel.async_register_panel(hass)
+    assert (register.call_count, remove.call_count) == (1, 0)
+
+    panel.async_unregister_panel(hass)
+    await panel.async_register_panel(hass)
+    assert register.call_count == 2

@@ -1,7 +1,8 @@
 import type { PicnicApi } from "./services/api";
 import type { Formatter } from "./services/format";
+import type { Asked } from "./services/list";
 import type { Localizer } from "./services/localize";
-import type { State } from "./types";
+import type { Item, State } from "./types";
 
 export type Dialog =
   | { kind: "item"; id: string }
@@ -26,9 +27,12 @@ export interface Context {
   /**
    * Do something, with its key in `busy` meanwhile.
    *
-   * Says what went wrong if it did, and answers whether it worked.
+   * Says what went wrong if it did, and answers whether it worked. Does nothing
+   * while the same key is busy: a double tap is one tap.
    */
   run(key: string, action: () => Promise<unknown>): Promise<boolean>;
+  /** Tick an item or change its number: shown at once, taken back if it fails. */
+  change(item: Item, changes: Partial<Asked>): Promise<void>;
   notify(message: string): void;
   open(dialog: Dialog): void;
   close(): void;

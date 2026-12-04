@@ -302,3 +302,11 @@ async def test_new_products(panel: Panel) -> None:
     assert [one["id"] for one in found["sections"]] == ["s4"]
     assert [one["id"] for one in found["promotions"]] == ["s8"]
     assert found["promotions"][0]["new"] is True
+
+
+async def test_an_unloaded_account_says_it_is_over(panel: Panel) -> None:
+    await panel.send("subscribe")
+
+    await panel.account.async_unload()
+
+    assert panel.states()[-1] is None
