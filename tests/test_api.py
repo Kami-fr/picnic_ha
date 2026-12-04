@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 import hashlib
 import json
 from typing import Any
@@ -14,12 +17,14 @@ import pytest
 
 from custom_components.picnic_ha.api import (
     AUTH_HEADER,
+    DEFAULT_PAUSE,
     PicnicAuthError,
     PicnicClient,
     PicnicConnectionError,
     PicnicRateLimitedError,
     PicnicResponseError,
     PicnicTwoFactorError,
+    pause_of,
 )
 
 from .conftest import cart_answer, search_answer
@@ -272,6 +277,35 @@ async def test_rate_limited_is_never_retried(picnic) -> None:
 
     assert caught.value.retry_after == "120"
     assert len(fake.requests) == 1
+
+
+async def test_nothing_leaves_during_the_pause_picnic_asked_for(picnic) -> None:
+    fake, client, _ = picnic
+    fake.routes["GET", "/api/15/cart"] = lambda _: web.Response(
+        status=429, headers={"Retry-After": "120"}
+    )
+    fake.routes["GET", "/api/15/user"] = answer({"user_id": "u"})
+
+    # The second one was already waiting its turn.
+    results = await asyncio.gather(
+        client.get_cart(), client.get_user(), return_exceptions=True
+    )
+    with pytest.raises(PicnicRateLimitedError):
+        await client.get_user()
+
+    assert [type(result) for result in results] == [PicnicRateLimitedError] * 2
+    assert len(fake.requests) == 1
+
+    client._resume_at = 0.0
+    assert await client.get_user() == {"user_id": "u"}
+
+
+def test_the_pause_is_read_in_both_forms() -> None:
+    later = format_datetime(datetime.now(UTC) + timedelta(minutes=5), usegmt=True)
+
+    assert pause_of("120") == 120
+    assert 290 < pause_of(later) <= 300
+    assert pause_of(None) == pause_of("soon") == pause_of("-5") == DEFAULT_PAUSE
 
 
 async def test_other_errors(picnic) -> None:

@@ -11,8 +11,11 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
+import math
 import re
 import secrets
 import time
@@ -50,6 +53,8 @@ AUTH_ERROR_CODES = frozenset({"AUTH_ERROR", "AUTH_INVALID_CRED"})
 #: One request at a time, at least this many seconds apart: the API belongs to
 #: an app, and a client that hammers it is the first to be blocked.
 MIN_INTERVAL = 1.5
+#: Seconds without a request after a 429 that does not say how long to wait.
+DEFAULT_PAUSE = 600.0
 TIMEOUT = aiohttp.ClientTimeout(total=30)
 #: A barcode link goes through two redirects; more means something changed.
 MAX_REDIRECTS = 5
@@ -106,6 +111,22 @@ def error_key(err: PicnicError) -> str:
     if isinstance(err, PicnicConnectionError):
         return "cannot_connect"
     return "unexpected_answer"
+
+
+def pause_of(retry_after: str | None) -> float:
+    """Return the seconds a `Retry-After` header asks for, a number or a date."""
+
+    if retry_after is None:
+        return DEFAULT_PAUSE
+    try:
+        pause = float(retry_after)
+    except ValueError:
+        try:
+            until = parsedate_to_datetime(retry_after)
+            pause = (until - datetime.now(UTC)).total_seconds()
+        except TypeError, ValueError:
+            return DEFAULT_PAUSE
+    return pause if math.isfinite(pause) and pause >= 0 else DEFAULT_PAUSE
 
 
 @dataclass(frozen=True)
@@ -177,6 +198,8 @@ class PicnicClient:
         #: For whoever reads the cart, then changes it accordingly.
         self.cart_lock = asyncio.Lock()
         self._last_request = 0.0
+        # Set by a 429: nothing leaves before.
+        self._resume_at = 0.0
 
     @property
     def token(self) -> str | None:
@@ -219,6 +242,9 @@ class PicnicClient:
             headers[AUTH_HEADER] = self._token
 
         async with self._lock:
+            # Checked in turn: what was already waiting must not leave either.
+            if (pause := self._resume_at - time.monotonic()) > 0:
+                raise PicnicRateLimitedError(str(math.ceil(pause)))
             wait = self._min_interval - (time.monotonic() - self._last_request)
             if wait > 0:
                 await asyncio.sleep(wait)
@@ -235,6 +261,10 @@ class PicnicClient:
                     response_headers = {
                         key.lower(): value for key, value in response.headers.items()
                     }
+                    if status == 429:
+                        self._resume_at = time.monotonic() + pause_of(
+                            response_headers.get("retry-after")
+                        )
                     text = await response.text()
             except (aiohttp.ClientError, TimeoutError) as err:
                 raise PicnicConnectionError(str(err) or type(err).__name__) from err

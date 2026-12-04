@@ -8,7 +8,8 @@ all look at this object, and hear about every change.
 
 from __future__ import annotations
 
-from collections.abc import Coroutine, Iterable
+from collections.abc import Coroutine, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 import logging
@@ -19,7 +20,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .api import PicnicAuthError, PicnicClient, PicnicError
+from .api import PicnicAuthError, PicnicClient, PicnicError, PicnicResponseError
 from .const import DOMAIN
 from .equivalents import Equivalent, best_equivalent, closest, compare
 from .models import Aisle, Cart, Product
@@ -222,7 +223,8 @@ class Account:
 
         One page per section, then one small search per usual product, one request
         at a time. Everything is read before
-        anything is replaced: a failure halfway leaves yesterday's prices.
+        anything is replaced: a failure halfway leaves yesterday's prices. A page
+        Picnic refuses, of a product it no longer sells say, is only skipped.
         """
 
         if self.refreshing:
@@ -237,14 +239,22 @@ class Account:
             # A copy: the list can change while Picnic answers.
             for item in list(self.items):
                 if item.section_id is None:
-                    await self._async_place(item)
+                    with _skipped_if_refused(f"the place of {item.name}"):
+                        await self._async_place(item)
             sections = {item.section_id: item.family_id for item in self.items}
             for section_id, family_id in sections.items():
                 if section_id is None:
                     continue
-                for product in await self.client.get_section(section_id, family_id):
+                found = None
+                with _skipped_if_refused(f"section {section_id}"):
+                    found = await self.client.get_section(section_id, family_id)
+                if found is None:
+                    self._forget_section(section_id)
+                for product in found or ():
                     products[product.id] = _merged(product, products.get(product.id))
-            self._keep_what_was_not_read(products, set(sections))
+            read = {None, *sections}
+            self._keep_what_was_not_read(products, read)
+            listed = {item.product_id for item in self.items}
             stopped = None
             try:
                 await self._async_read_stock(products)
@@ -252,6 +262,7 @@ class Account:
                 # The prices are there: not worth losing for the stock.
                 stopped = err
                 self._keep_the_stock(products)
+            self._keep_what_came_meanwhile(products, listed, read)
             self.aisles = aisles or self.aisles
             self._products = products
             self._promotions = [product.id for product in promotions]
@@ -287,28 +298,64 @@ class Account:
         """
 
         for item in self.items:
-            for known in (
-                self.product(item.product_id),
-                self.product(item.swap.product_id) if item.swap else None,
-                *map(self.substitute_product, item.substitutes),
-            ):
-                if known is not None:
-                    # What changes from one day to the next is to be read again.
-                    products.setdefault(
-                        known.id,
-                        replace(
-                            known,
-                            promotion=None,
-                            old_price=None,
-                            available=None,
-                            is_new=False,
-                        ),
-                    )
-            if item.section_id in sections or item.family_id is None:
+            for known in self._known_of(item):
+                # What changes from one day to the next is to be read again.
+                products.setdefault(
+                    known.id,
+                    replace(
+                        known,
+                        promotion=None,
+                        old_price=None,
+                        available=None,
+                        is_new=False,
+                    ),
+                )
+            if item.section_id not in sections:
+                self._keep_neighbours(products, item)
+
+    def _keep_what_came_meanwhile(
+        self, products: dict[str, Product], listed: set[str], sections: set[str | None]
+    ) -> None:
+        """Keep what was read for the products added while the stock was.
+
+        It went to the prices about to be replaced.
+        """
+
+        for item in self.items:
+            for known in self._known_of(item):
+                products.setdefault(known.id, known)
+            if item.product_id in listed:
                 continue
-            for product in self._products.values():
-                if item.family_id in product.families:
-                    products.setdefault(product.id, product)
+            if (known := self.product(item.product_id)) is not None:
+                products[known.id] = _merged(products[known.id], known)
+            if item.section_id not in sections:
+                self._keep_neighbours(products, item)
+
+    def _known_of(self, item: UsualProduct) -> list[Product]:
+        """Return what is known of a product, its swap and its substitutes."""
+
+        known = (
+            self.product(item.product_id),
+            self.product(item.swap.product_id) if item.swap else None,
+            *map(self.substitute_product, item.substitutes),
+        )
+        return [product for product in known if product is not None]
+
+    def _keep_neighbours(
+        self, products: dict[str, Product], item: UsualProduct
+    ) -> None:
+        if item.family_id is None:
+            return
+        for product in self._products.values():
+            if item.family_id in product.families:
+                products.setdefault(product.id, product)
+
+    def _forget_section(self, section_id: str) -> None:
+        """Have the next reading look for the products of a section again."""
+
+        for item in self.items:
+            if item.section_id == section_id:
+                item.section_id = None
 
     # The stock
 
@@ -324,10 +371,11 @@ class Account:
         """Ask whether the usual products are available, and what could do instead."""
 
         for item in list(self.items):
-            if item.swap is not None:
-                await self._async_is_available(products, item.swap.product_id)
-            if await self._async_is_available(products, item.product_id) is False:
-                await self._async_look_for_another(products, item)
+            with _skipped_if_refused(f"the stock of {item.name}"):
+                if item.swap is not None:
+                    await self._async_is_available(products, item.swap.product_id)
+                if await self._async_is_available(products, item.product_id) is False:
+                    await self._async_look_for_another(products, item)
 
     async def _async_look_for_another(
         self, products: dict[str, Product], item: UsualProduct
@@ -687,24 +735,28 @@ class Account:
         there, missing = [], []
         for line in wanted:
             known = self.product(line.product_id)
-            # It was out of stock this morning: it may be back.
-            if known is None or known.available is not False:
-                there.append(line)
-            elif (
-                await self._async_is_available(
-                    self._products, line.product_id, again=True
-                )
-                is False
-            ):
-                missing.append(line)
-            else:
-                there.append(line)
-        result = await fill_cart(self.client, there)
+            out = known is not None and known.available is False
+            if out:
+                # It was out of stock this morning: it may be back.
+                with _skipped_if_refused(f"the stock of {line.name}"):
+                    out = (
+                        await self._async_is_available(
+                            self._products, line.product_id, again=True
+                        )
+                        is False
+                    )
+            (missing if out else there).append(line)
+        carts: list[Cart] = []
+        try:
+            result = await fill_cart(self.client, there, carts.append)
+        finally:
+            # Cut short, what got in is in the cart all the same.
+            if carts:
+                for item in self.items:
+                    if item.swap and carts[-1].quantity_of(item.swap.product_id):
+                        item.swap.in_cart = True
+                self._cart_is(carts[-1])
         result.out_of_stock = missing
-        for item in self.items:
-            if item.swap and result.cart.quantity_of(item.swap.product_id):
-                item.swap.in_cart = True
-        self._cart_is(result.cart)
         return result
 
     @callback
@@ -719,6 +771,18 @@ class Account:
                 # Ordered, or taken out by hand: "this time" is over.
                 item.swap = None
         self._list_changed()
+
+
+@contextmanager
+def _skipped_if_refused(what: str) -> Iterator[None]:
+    """Go on without what Picnic refuses; stop if it is Picnic that is down."""
+
+    try:
+        yield
+    except PicnicResponseError as err:
+        if err.status >= 500:
+            raise
+        _LOGGER.warning("Picnic refused %s, skipped: %s", what, err)
 
 
 def _merged(product: Product, known: Product | None) -> Product:

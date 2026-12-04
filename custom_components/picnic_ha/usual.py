@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
@@ -111,18 +111,24 @@ class FillResult:
     out_of_stock: list[CartLine] = field(default_factory=list)
 
 
-async def fill_cart(client: PicnicClient, wanted: Iterable[CartLine]) -> FillResult:
+async def fill_cart(
+    client: PicnicClient,
+    wanted: Iterable[CartLine],
+    on_cart: Callable[[Cart], None] = lambda _: None,
+) -> FillResult:
     """Bring each product up to the wanted number; never add what is there.
 
     Running it twice therefore changes nothing, and running it again after an
     interruption finishes the work. A product Picnic refuses is reported and the
     others still go in; anything wider (session, rate limit, network) stops here.
+    `on_cart` hears every cart on the way, for what got in before that.
     """
 
     # One at a time: two taps on a button would both read the cart before either
     # had added anything.
     async with client.cart_lock:
         result = FillResult(await client.get_cart())
+        on_cart(result.cart)
         for line in _once_each(wanted):
             before = result.cart.quantity_of(line.product_id)
             if before >= line.quantity:
@@ -135,6 +141,7 @@ async def fill_cart(client: PicnicClient, wanted: Iterable[CartLine]) -> FillRes
             except PicnicResponseError:
                 result.not_added.append(replace(line, quantity=line.quantity - before))
                 continue
+            on_cart(result.cart)
             # The cart Picnic returns has the last word, not the request.
             after = result.cart.quantity_of(line.product_id)
             if after > before:

@@ -11,7 +11,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .account import Account
-from .api import PicnicAuthError, PicnicClient, PicnicError
+from .api import (
+    PicnicAuthError,
+    PicnicClient,
+    PicnicError,
+    PicnicRateLimitedError,
+)
 from .const import CONF_DEVICE_ID, DOMAIN, PLATFORMS
 from .panel import async_register_panel, async_unregister_panel
 from .services import async_setup_services
@@ -56,6 +61,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> 
         await client.get_user()
     except PicnicAuthError as err:
         raise ConfigEntryAuthFailed(str(err)) from err
+    except PicnicRateLimitedError:
+        # Not ready would have Home Assistant try again within seconds. The list
+        # and the last prices are here; the client stays quiet for the pause.
+        pass
     except PicnicError as err:
         raise ConfigEntryNotReady(str(err)) from err
 

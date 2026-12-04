@@ -19,7 +19,12 @@ from custom_components.picnic_ha.account import (
     Account,
     UnknownProductError,
 )
-from custom_components.picnic_ha.api import PicnicAuthError, PicnicRateLimitedError
+from custom_components.picnic_ha.api import (
+    PicnicAuthError,
+    PicnicConnectionError,
+    PicnicRateLimitedError,
+    PicnicResponseError,
+)
 from custom_components.picnic_ha.models import Place
 from custom_components.picnic_ha.usual import CartLine, Substitute, UsualProduct
 
@@ -463,3 +468,110 @@ async def test_prices_are_kept_when_the_stock_cannot_be_read(
     assert account.product("s1").price == 399
     assert account.is_out_of_stock(account.items[0]) is True
     assert account.refreshing is False
+
+
+async def test_a_page_picnic_refuses_does_not_stop_the_others(
+    account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gone = product("s8", "Beurre", 250, 10.0, family="f8")
+    account.client.sections["80"] = [gone]
+    account.items.append(
+        UsualProduct("s8", "Beurre", aisle_id="2", section_id="80", family_id="f8")
+    )
+    account.items.append(UsualProduct("s9", "Retiré"))
+    await account.async_refresh()
+    before = account.refreshed_at
+    get_section, search = account.client.get_section, account.client.search
+    refusal = PicnicResponseError(404, "NOT_FOUND", "Gone")
+
+    async def section(section_id: str, family_id: str | None = None) -> list[Any]:
+        if section_id == "80":
+            raise refusal
+        return await get_section(section_id, family_id)
+
+    async def place(product_id: str) -> None:
+        raise refusal
+
+    async def stock(term: str) -> list[Any]:
+        if term == "Beurre":
+            raise refusal
+        return await search(term)
+
+    monkeypatch.setattr(account.client, "get_section", section)
+    monkeypatch.setattr(account.client, "get_place", place)
+    monkeypatch.setattr(account.client, "search", stock)
+    account.client.sections["20"] = [replace(COFFEE, price=399), ARABICA]
+
+    await account.async_refresh()
+
+    assert account.refreshed_at > before
+    assert account.product("s1").price == 399
+    assert account.product("s1").available is True
+    # Nothing new is known of the section that was refused: what was stays.
+    assert account.product("s8").price == 250
+
+
+async def test_picnic_being_down_still_stops_a_refresh(
+    account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(section_id: str, family_id: str | None = None) -> list[Any]:
+        raise PicnicResponseError(503, None, "Down")
+
+    monkeypatch.setattr(account.client, "get_section", down)
+
+    with pytest.raises(PicnicResponseError):
+        await account.async_refresh()
+
+    assert account.refreshed_at is None
+
+
+async def test_a_product_added_while_the_stock_is_read_keeps_its_neighbours(
+    account: Account, entry: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    banana = product("s5", "Banane", 200, 2.0, family="f5")
+    cheaper = product("s6", "Banane vrac", 150, 1.5, family="f5")
+    account.client.sections["10"] = [banana, cheaper]
+    account.client.places = {"s5": Place("1", "10", "f5")}
+    search = account.client.search
+    added = False
+
+    async def meanwhile(term: str) -> list[Any]:
+        nonlocal added
+        if not added:
+            added = True
+            account._seen["s5"] = banana
+            account.async_add("s5")
+            await settle(entry)
+        return await search(term)
+
+    monkeypatch.setattr(account.client, "search", meanwhile)
+    await account.async_refresh()
+
+    assert account.product("s6") is not None
+    assert account.equivalent(account.item("s5")).product.id == "s6"
+    assert account.product("s5").available is True
+
+
+async def test_what_got_in_before_an_interruption_is_shown(account: Account) -> None:
+    account.client.errors["s2"] = PicnicConnectionError("Cut")
+
+    with pytest.raises(PicnicConnectionError):
+        await account.async_fill([CartLine("s1", "Café", 2), CartLine("s2", "X", 1)])
+
+    assert account.cart.quantity_of("s1") == 2
+
+
+async def test_a_swap_put_in_before_an_interruption_ends_with_the_cart(
+    account: Account,
+) -> None:
+    await account.async_refresh()
+    account.async_choose("s1", "s2", ONCE)
+    account.client.errors["s3"] = PicnicConnectionError("Cut")
+
+    with pytest.raises(PicnicConnectionError):
+        await account.async_fill([*account.ticked(), CartLine("s3", "X", 1)])
+    assert account.items[0].swap.in_cart is True
+
+    account.client.cart.clear()
+    await account.async_read_cart()
+    assert account.items[0].swap is None
