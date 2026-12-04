@@ -1,5 +1,8 @@
 /** What the integration sends (see `websocket.py`). Money is in cents. */
 
+/** What is not vegetarian in a product; `animal` is gelatine or animal fat. */
+export type Kind = "meat" | "fish" | "animal";
+
 export interface Product {
   id: string;
   name: string;
@@ -16,6 +19,8 @@ export interface Product {
   /** Null until a search was made: only a search tells. */
   available: boolean | null;
   new: boolean;
+  /** Null when nothing is known of it: ingredients are read little by little. */
+  not_vegetarian: Kind | null;
   image_url: string | null;
 }
 
@@ -93,6 +98,10 @@ export interface State {
   cart: Cart | null;
   refreshed_at: string | null;
   refreshing: boolean;
+  /** Null in a shop where meat cannot be told. */
+  vegetarian: boolean | null;
+  /** What was found since, for products that are on the screen already. */
+  found: Record<string, Kind>;
 }
 
 export interface Line {

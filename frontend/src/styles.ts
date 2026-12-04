@@ -73,6 +73,11 @@ export const sharedStyles = css`
     border-top: 1px solid var(--ph-divider);
   }
 
+  .hidden-line {
+    margin-top: 12px;
+    padding-left: 16px;
+  }
+
   .photo {
     width: 48px;
     height: 48px;

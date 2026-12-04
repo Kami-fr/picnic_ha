@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, photo, promotionChip, stockChip } from "../components/parts";
+import { details, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
 import { byAisle, stepped, taken } from "../services/list";
@@ -145,6 +145,7 @@ export class PhListView extends LitElement {
               <div class="name">${item.name}</div>
               ${details(product, format)} ${promotionChip(product, format)}
               ${item.out_of_stock ? stockChip(product, localize) : this.renderSwap(item)}
+              ${kindChip(product, this.ctx)}
             </div>
           </button>
           ${item.selected

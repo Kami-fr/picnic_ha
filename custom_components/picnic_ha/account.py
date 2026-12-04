@@ -8,6 +8,7 @@ all look at this object, and hear about every change.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Coroutine, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
@@ -22,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import PicnicAuthError, PicnicClient, PicnicError, PicnicResponseError
 from .const import DOMAIN
+from .diet import COUNTRIES, is_doubtful, kind_of, kind_of_name
 from .equivalents import Equivalent, best_equivalent, closest, compare
 from .models import Aisle, Cart, Product
 from .usual import CartLine, FillResult, Substitute, Swap, UsualProduct, fill_cart
@@ -44,6 +46,16 @@ CART_EVERY = timedelta(hours=1)
 #: Without a substitute, how many of the closest products to ask the stock of: one
 #: request each, and a whole family can be out of stock.
 CLOSEST_TRIED = 3
+
+#: Products waiting to have their ingredients read, at most: a minute or two of
+#: requests for the results of a search, never a whole aisle.
+MAX_TO_READ = 100
+#: Ingredients kept, the last read: a few hundred characters each.
+MAX_INGREDIENTS = 3000
+#: Ingredients come one product at a time.
+INGREDIENTS_SAVE_DELAY = 30
+#: The last verdicts told to the panel, for the products already on a screen.
+MAX_FOUND = 200
 
 ONCE = "once"
 ALWAYS = "always"
@@ -82,6 +94,9 @@ class Account:
         self.refreshing = False
         #: Unloaded: another object speaks for the account from now on.
         self.closed = False
+        #: The household wants neither meat nor fish; only where `diet` speaks the
+        #: language of the shop.
+        self.vegetarian = False
         self._hass = hass
         self._entry = entry
         self._attempted_at: datetime | None = None
@@ -89,12 +104,22 @@ class Account:
         self._promotions: list[str] = []
         # What searches have shown since the start, for "add to my list".
         self._seen: dict[str, Product] = {}
+        # What the pages of products say is in them; empty when they do not, which
+        # is forgotten at the next start.
+        self._ingredients: dict[str, str] = {}
+        self._to_read: list[str] = []
+        self._reading = False
+        # What the ingredients gave away since the start, the last ones.
+        self._found: dict[str, str] = {}
         self._listeners: set[CALLBACK_TYPE] = set()
         self._list_store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.list"
         )
         self._catalogue_store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.catalogue"
+        )
+        self._ingredients_store: Store[dict[str, str]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.ingredients"
         )
 
     # Life
@@ -104,6 +129,8 @@ class Account:
 
         if data := await self._list_store.async_load():
             self.items = [UsualProduct.from_dict(item) for item in data["items"]]
+            self.vegetarian = data.get("vegetarian", False)
+        self._ingredients = await self._ingredients_store.async_load() or {}
         if data := await self._catalogue_store.async_load():
             self.aisles = [Aisle(**aisle) for aisle in data["aisles"]]
             self._products = {
@@ -131,6 +158,7 @@ class Account:
         """Write what still waits to be, and say that this is over."""
 
         await self._list_store.async_save(self._list_data())
+        await self._ingredients_store.async_save(self._ingredients_data())
         self.closed = True
         self._changed()
 
@@ -139,6 +167,7 @@ class Account:
 
         await self._list_store.async_remove()
         await self._catalogue_store.async_remove()
+        await self._ingredients_store.async_remove()
 
     @callback
     def async_listen(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
@@ -163,7 +192,13 @@ class Account:
         self._changed()
 
     def _list_data(self) -> dict[str, Any]:
-        return {"items": [item.as_dict() for item in self.items]}
+        return {
+            "items": [item.as_dict() for item in self.items],
+            "vegetarian": self.vegetarian,
+        }
+
+    def _ingredients_data(self) -> dict[str, str]:
+        return {key: text for key, text in self._ingredients.items() if text}
 
     async def _async_save_catalogue(self) -> None:
         await self._catalogue_store.async_save(
@@ -193,6 +228,9 @@ class Account:
             "products": len(self._products),
             "promotions": len(self._promotions),
             "new_products": sum(p.is_new for p in self._products.values()),
+            "vegetarian": self.vegetarian,
+            "ingredients_read": len(self._ingredients),
+            "ingredients_to_read": len(self._to_read),
             "stock": {
                 "available": stock.count(True),
                 "out_of_stock": stock.count(False),
@@ -234,7 +272,11 @@ class Account:
         if usual is None or item.swap is not None or usual.available is False:
             return None
         return best_equivalent(
-            usual, item.quantity, item.family_id, self._products.values(), item.refused
+            usual,
+            item.quantity,
+            item.family_id,
+            filter(self._may_be_proposed, self._products.values()),
+            item.refused,
         )
 
     @property
@@ -303,6 +345,7 @@ class Account:
             self._drop_swaps_no_longer_worth_it()
             if stopped is not None:
                 raise stopped
+            self._check_the_list()
         finally:
             self.refreshing = False
             self._list_changed()
@@ -420,7 +463,7 @@ class Account:
             for product in closest(
                 products[item.product_id], item.family_id, products.values()
             )
-            if product.id not in item.refused
+            if product.id not in item.refused and self._may_be_proposed(product)
         ]
         for product_id in (
             *(substitute.product_id for substitute in item.substitutes),
@@ -481,7 +524,12 @@ class Account:
             if product.available is not False:
                 return Proposal(product, self._quantity_of(item, product), chosen=True)
         for product in self.close_products(item):
-            if usual and product.available and product.id not in item.refused:
+            if (
+                usual
+                and product.available
+                and product.id not in item.refused
+                and self._may_be_proposed(product)
+            ):
                 return Proposal(product, self._quantity_of(item, product), chosen=False)
         return None
 
@@ -559,11 +607,120 @@ class Account:
             self._products.setdefault(other_id, other)
             self._in_background(self._async_check(other_id), "stock")
 
+    # What is in the products
+
+    @property
+    def can_be_vegetarian(self) -> bool:
+        """Return whether meat can be told in the shop of this account."""
+
+        return self.client.country in COUNTRIES
+
+    @property
+    def found(self) -> dict[str, str]:
+        """Return what the last ingredients read gave away, by product."""
+
+        return dict(self._found)
+
+    def kind_of(self, product: Product) -> str | None:
+        """Return what is not vegetarian in a product, as far as is known."""
+
+        if not self.can_be_vegetarian or not product.name:
+            return None
+        return kind_of(product.name, self._ingredients.get(product.id))
+
+    def _may_be_proposed(self, product: Product) -> bool:
+        return not self.vegetarian or self.kind_of(product) is None
+
+    @callback
+    def async_set_vegetarian(self, vegetarian: bool) -> None:
+        """Hide what holds meat or fish, or show it again."""
+
+        self.vegetarian = vegetarian and self.can_be_vegetarian
+        self._to_read.clear()
+        self._check_the_list()
+        self._list_changed()
+
+    def _check_the_list(self) -> None:
+        """Have what is listed or proposed checked."""
+
+        if not self.vegetarian:
+            return
+        shown: list[Product] = []
+        for item in self.items:
+            shown += self._known_of(item)
+            if (equivalent := self.equivalent(item)) is not None:
+                shown.append(equivalent.product)
+            if (proposal := self.proposal(item)) is not None:
+                shown.append(proposal.product)
+        self.async_check_ingredients(shown)
+
+    @callback
+    def async_check_ingredients(self, products: Iterable[Product]) -> None:
+        """Read what is in the doubtful ones, in the background, before others.
+
+        Ingredients are read once and for all. Nothing is while the mode is off.
+        """
+
+        if not self.vegetarian:
+            return
+        products = list(products)
+        meaty = _meaty(products)
+        wanted = [
+            product.id
+            for product in products
+            if product.id not in self._ingredients
+            and is_doubtful(
+                product.name or "", among_meat=not meaty.isdisjoint(_shelves(product))
+            )
+        ]
+        # What was just asked for is what somebody is looking at.
+        self._to_read = list(dict.fromkeys(wanted + self._to_read))[:MAX_TO_READ]
+        if self._to_read and not self._reading:
+            self._reading = True
+            self._in_background(self._async_read_ingredients(), "ingredients")
+
+    async def _async_read_ingredients(self) -> None:
+        try:
+            while self._to_read:
+                product_id = self._to_read.pop(0)
+                if product_id in self._ingredients:
+                    continue
+                ingredients = ""
+                with _skipped_if_refused(f"the page of {product_id}"):
+                    page = await self.client.get_product_page(product_id)
+                    ingredients = page.ingredients
+                self._ingredients_are(product_id, ingredients)
+        except PicnicAuthError:
+            self._entry.async_start_reauth(self._hass)
+        except PicnicError as err:
+            # Asked again the next time these products are shown.
+            _LOGGER.warning("Could not read the ingredients: %s", err)
+        finally:
+            self._to_read.clear()
+            self._reading = False
+
+    def _ingredients_are(self, product_id: str, ingredients: str) -> None:
+        self._ingredients[product_id] = ingredients
+        while len(self._ingredients) > MAX_INGREDIENTS:
+            self._ingredients.pop(next(iter(self._ingredients)))
+        self._ingredients_store.async_delay_save(
+            self._ingredients_data, INGREDIENTS_SAVE_DELAY
+        )
+        product = self.product(product_id)
+        if product is None or (kind := self.kind_of(product)) is None:
+            return
+        self._found[product_id] = kind
+        while len(self._found) > MAX_FOUND:
+            self._found.pop(next(iter(self._found)))
+        if self.vegetarian:
+            self._changed()
+
     # Places
 
     async def _async_place(self, item: UsualProduct) -> None:
-        place = await self.client.get_place(item.product_id)
-        if place is not None:
+        page = await self.client.get_product_page(item.product_id)
+        self._ingredients_are(item.product_id, page.ingredients)
+        if (place := page.place) is not None:
             item.aisle_id = place.aisle_id
             item.section_id = place.section_id
             item.family_id = place.family_id
@@ -601,6 +758,7 @@ class Account:
 
         products = await self.client.search(term)
         self._seen.update({product.id: product for product in products})
+        self.async_check_ingredients(products)
         return products
 
     # The list
@@ -831,6 +989,23 @@ def _merged(product: Product, known: Product | None) -> Product:
         available=known.available if product.available is None else product.available,
         is_new=product.is_new or known.is_new,
     )
+
+
+def _shelves(product: Product) -> set[str]:
+    return {*product.families, *product.shelves}
+
+
+def _meaty(products: Iterable[Product]) -> set[str]:
+    """Return the families in which most names are those of meat or fish."""
+
+    held: Counter[str] = Counter()
+    meat: Counter[str] = Counter()
+    for product in products:
+        shelves = _shelves(product)
+        held.update(shelves)
+        if product.name and kind_of_name(product.name):
+            meat.update(shelves)
+    return {shelf for shelf, count in meat.items() if 2 * count > held[shelf]}
 
 
 def _swap(product: Product, quantity: int, *, for_stock: bool = False) -> Swap:

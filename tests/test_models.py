@@ -16,6 +16,7 @@ from custom_components.picnic_ha.models import (
     Place,
     Product,
     aisles_from_page,
+    ingredients_from_page,
     place_from_page,
     products_from_page,
 )
@@ -210,10 +211,19 @@ def test_only_the_results_of_a_search_tell_the_stock() -> None:
             "availability.SHORT_TERM_UNAVAILABLE": ["s1000001", 4],
             "brand.Candia": ["s1000003"],
             "availability.BROKEN": None,
+            "category_level_2.10": ["s1000003"],
+            "category_level_3.101": ["s1000003"],
+            "category_level_3.102": ["s1000003", "s1000001"],
         }
     }
 
-    assert [one.available for one in products_from_page(page)] == [False, True]
+    products = products_from_page(page)
+
+    assert [one.available for one in products] == [False, True]
+    assert [one.shelves for one in products] == [("102",), ("101", "102")]
+    # A search is no section: what it shows is not "in my aisles".
+    assert [one.families for one in products] == [(), ()]
+    assert Product.from_dict(json.loads(json.dumps(asdict(products[1])))) == products[1]
     assert [one.available for one in products_from_page(search_answer())] == [
         None,
         None,
@@ -229,3 +239,22 @@ def test_a_new_product_wears_its_label() -> None:
     old = framed_tile("s2", "Nouveau monde", 100, "1 kg")
 
     assert [one.is_new for one in products_from_page([new, old])] == [True, False]
+
+
+def test_the_ingredients_of_a_product_page() -> None:
+    def text(markdown: str) -> dict:
+        return {"type": "RICH_TEXT", "markdown": markdown}
+
+    page = {
+        "body": [
+            text("Pizza"),
+            {"v1": "Ingrédients"},
+            text("**Ingrédients**"),
+            {"children": [text(" "), text("#(#333333)Farine, eau#(#333333)")]},
+            text("**Conservation**"),
+        ]
+    }
+
+    assert ingredients_from_page(page) == "Farine, eau"
+    assert ingredients_from_page({"body": [text("Pizza")]}) == ""
+    assert ingredients_from_page(None) == ""

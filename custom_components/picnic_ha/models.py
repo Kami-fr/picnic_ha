@@ -123,7 +123,8 @@ class Product:
     and `families` the smallest categories that hold the product.
 
     Only a search tells whether a product is `available`: `None` means nobody
-    asked, never that it is out of stock.
+    asked, never that it is out of stock. `shelves` are the families a search files
+    the product in; `families` stays what the page of a section says.
     """
 
     id: str
@@ -140,6 +141,7 @@ class Product:
     families: tuple[str, ...] = ()
     available: bool | None = None
     is_new: bool = False
+    shelves: tuple[str, ...] = ()
 
     def price_of(self, quantity: int) -> int | None:
         """Return what so many of it cost."""
@@ -176,6 +178,7 @@ class Product:
                 **data,
                 "price_ranges": tuple((start, price) for start, price in ranges),
                 "families": tuple(data.get("families", ())),
+                "shelves": tuple(data.get("shelves", ())),
             }
         )
 
@@ -186,6 +189,8 @@ _TILE_ID = re.compile(r"selling-unit-(s\d+)-tile-from-category-(\d+)")
 _COLOUR = re.compile(r"#\(#?\w*\)")
 #: The label of a new product, in the languages Picnic speaks.
 _NEW = {"nouveau", "nieuw", "neu"}
+#: The filter of a results page that holds the products of a family.
+_SHELF = "category_level_3."
 #: "€1.18/l".
 _UNIT_PRICE = re.compile(r"€\s?(\d+(?:[.,]\d+)?)\s?/\s?([^\W\d_]+)")
 
@@ -203,6 +208,7 @@ class _PageReader:
         self._facts: dict[str, dict[str, Any]] = {}
         self._families: dict[str, list[str]] = {}
         self._available: dict[str, bool] = {}
+        self._shelves: dict[str, list[str]] = {}
 
     def read(self, page: Any) -> list[Product]:
         """Return the products in order, each one once."""
@@ -213,6 +219,7 @@ class _PageReader:
                 product,
                 families=tuple(self._families.get(product.id, ())),
                 available=self._available.get(product.id),
+                shelves=tuple(self._shelves.get(product.id, ())),
                 **{
                     **_unit_price(product.price, product.unit_quantity),
                     **self._facts.get(product.id, {}),
@@ -266,17 +273,20 @@ class _PageReader:
             facts["promotion"] = label
             facts["old_price"] = _int(node.get("strikethrough_price"))
         if isinstance(facets := node.get("sellingUnitIdsByFacetIds"), dict):
-            self._read_stock(facets)
+            self._read_facets(facets)
 
-    def _read_stock(self, facets: dict[str, Any]) -> None:
-        """Read the filter of the results page: the tiles say nothing of it."""
+    def _read_facets(self, facets: dict[str, Any]) -> None:
+        """Read the filters of the results page: the tiles say nothing of it."""
 
         for name, product_ids in facets.items():
-            if name.startswith("availability.") and isinstance(product_ids, list):
-                available = "UNAVAILABLE" not in name
-                self._available.update(
-                    {key: available for key in product_ids if isinstance(key, str)}
-                )
+            if not isinstance(product_ids, list):
+                continue
+            keys = [key for key in product_ids if isinstance(key, str)]
+            if name.startswith("availability."):
+                self._available.update(dict.fromkeys(keys, "UNAVAILABLE" not in name))
+            elif name.startswith(_SHELF):
+                for key in keys:
+                    self._shelves.setdefault(key, []).append(name.removeprefix(_SHELF))
 
 
 def products_from_page(page: Any) -> list[Product]:
@@ -326,6 +336,8 @@ class Place:
     family_id: str | None
 
 
+#: The title above the ingredients, in the languages Picnic speaks.
+_INGREDIENTS = {"ingrédients", "ingrediënten", "zutaten"}
 _PLACE = re.compile(r"categories/(\d+)/l2/(\d+)(?:/l3/(\d+))?")
 
 
@@ -340,6 +352,35 @@ def place_from_page(page: Any) -> Place | None:
                 if isinstance(value, str) and (found := _PLACE.search(value)):
                     return Place(found[1], found[2], found[3])
     return None
+
+
+def ingredients_from_page(page: Any) -> str:
+    """Return the ingredients a product page gives; empty without any."""
+
+    title_seen = False
+    for node in walk(page):
+        if not isinstance(text := node.get("markdown"), str):
+            continue
+        text = _COLOUR.sub("", text).strip()
+        if title_seen and text:
+            return text
+        if text.strip("*").strip().casefold() in _INGREDIENTS:
+            title_seen = True
+    return ""
+
+
+@dataclass(frozen=True)
+class ProductPage:
+    """What the page of a product adds to its tile."""
+
+    place: Place | None
+    ingredients: str
+
+
+def product_page(page: Any) -> ProductPage:
+    """Read the page of a product."""
+
+    return ProductPage(place_from_page(page), ingredients_from_page(page))
 
 
 @dataclass(frozen=True)

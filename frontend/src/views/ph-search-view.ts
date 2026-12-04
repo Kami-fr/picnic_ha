@@ -1,11 +1,12 @@
 import { mdiArrowLeft, mdiMagnify } from "@mdi/js";
-import { LitElement, css, html } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { icon } from "../components/parts";
+import { hiddenLine, icon } from "../components/parts";
 import "../components/ph-product-row";
 import type { Context } from "../context";
+import { sorted } from "../services/list";
 import { fieldStyles, sharedStyles } from "../styles";
 import type { Product } from "../types";
 
@@ -20,6 +21,9 @@ export class PhSearchView extends LitElement {
   @property({ attribute: false }) public ctx!: Context;
 
   @state() private products?: Product[];
+
+  /** Also what the vegetarian mode hides. */
+  @state() private showAll = false;
 
   public static styles = [
     sharedStyles,
@@ -103,14 +107,26 @@ export class PhSearchView extends LitElement {
       </div>`;
     }
 
-    return html`<div class="card">
-      ${repeat(
-        this.products,
-        (product) => product.id,
-        (product) => html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`,
-      )}
-    </div>`;
+    const { shown, count } = sorted(this.products, this.ctx.state, this.showAll);
+
+    return html`
+      ${shown.length
+        ? html`<div class="card">
+            ${repeat(
+              shown,
+              (product) => product.id,
+              (product) =>
+                html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`,
+            )}
+          </div>`
+        : nothing}
+      ${hiddenLine(count, this.showAll, this.ctx, this.toggle)}
+    `;
   }
+
+  private toggle = () => {
+    this.showAll = !this.showAll;
+  };
 
   private submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -126,6 +142,7 @@ export class PhSearchView extends LitElement {
     input.blur();
     void this.ctx.run("search", async () => {
       this.products = await this.ctx.api.search(term);
+      this.showAll = false;
     });
   };
 }

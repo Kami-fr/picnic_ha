@@ -7,10 +7,12 @@ import {
   chosenSlot,
   cheaperOnPromotion,
   listTotal,
+  kindOf,
   onPromotion,
   priceOf,
   selectedSlot,
   slotDays,
+  sorted,
   stepped,
   withAsked,
 } from "../src/services/list";
@@ -30,6 +32,7 @@ function product(id: string, price: number | null, more: Partial<Product> = {}):
     unit: null,
     available: null,
     new: false,
+    not_vegetarian: null,
     image_url: null,
     ...more,
   };
@@ -217,6 +220,8 @@ describe("the slot", () => {
       aisles: [],
       refreshed_at: null,
       refreshing: false,
+      vegetarian: false,
+      found: {},
       cart: {
         total_count: 0,
         total_price: 0,
@@ -231,6 +236,39 @@ describe("the slot", () => {
     expect(selectedSlot(state(false))).toBe(found);
     expect(chosenSlot(state(false))).toBeUndefined();
     expect(chosenSlot(state(true))).toBe(found);
+  });
+});
+
+describe("the vegetarian mode", () => {
+  const ham = product("ham", 200, { not_vegetarian: "meat" });
+  const pizza = product("pizza", 300);
+  const milk = product("milk", 100);
+  const state = (vegetarian: boolean | null): State => ({
+    items: [],
+    aisles: [],
+    cart: null,
+    refreshed_at: null,
+    refreshing: false,
+    vegetarian,
+    found: { pizza: "fish" },
+  });
+
+  it("knows what came with the product, and what was found since", () => {
+    expect([ham, pizza, milk].map((one) => kindOf(one, state(true)))).toEqual([
+      "meat",
+      "fish",
+      null,
+    ]);
+    expect(kindOf(ham, state(false))).toBeNull();
+    expect(kindOf(ham, state(null))).toBeNull();
+  });
+
+  it("hides, unless asked to show", () => {
+    const all = [ham, milk, pizza];
+
+    expect(sorted(all, state(true), false)).toEqual({ shown: [milk], count: 2 });
+    expect(sorted(all, state(true), true)).toEqual({ shown: all, count: 2 });
+    expect(sorted(all, state(false), false)).toEqual({ shown: all, count: 0 });
   });
 });
 

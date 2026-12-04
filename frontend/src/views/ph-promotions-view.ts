@@ -2,11 +2,11 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, photo, promotionChip, stockChip } from "../components/parts";
+import { details, hiddenLine, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-product-row";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { cheaperOnPromotion, onPromotion, stepped, taken } from "../services/list";
+import { cheaperOnPromotion, onPromotion, sorted, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { Item, Product } from "../types";
 
@@ -17,21 +17,28 @@ export class PhPromotionsView extends LitElement {
 
   @state() private products?: Product[];
 
+  /** Also what the vegetarian mode hides. */
+  @state() private showAll = false;
+
   /** The reading the products on screen come from. */
-  private readAt?: string | null;
+  private reading?: string;
 
   public static styles = sharedStyles;
 
   protected willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("ctx") && this.readAt !== this.ctx.state.refreshed_at) {
-      this.readAt = this.ctx.state.refreshed_at;
+    const { refreshed_at: refreshedAt, vegetarian } = this.ctx.state;
+    // Asked again with the vegetarian mode: that is what has them checked.
+    const reading = `${refreshedAt} ${vegetarian}`;
+
+    if (changed.has("ctx") && this.reading !== reading) {
+      this.reading = reading;
       void this.load();
     }
   }
 
   private async load() {
     // Its own key: a second reading must not be taken for a double tap.
-    await this.ctx.run(`promotions ${this.readAt}`, async () => {
+    await this.ctx.run(`promotions ${this.reading}`, async () => {
       this.products = await this.ctx.api.promotions();
     });
   }
@@ -45,6 +52,7 @@ export class PhPromotionsView extends LitElement {
       ...cheaper.map((item) => item.equivalent?.product.id),
     ]);
     const others = (this.products ?? []).filter((product) => !shown.has(product.id));
+    const { shown: rows, count } = sorted(others, state, this.showAll);
 
     if (others.length + mine.length + cheaper.length === 0) {
       return html`<div class="empty">
@@ -61,19 +69,24 @@ export class PhPromotionsView extends LitElement {
         ? html`<div class="section">${localize("promo_cheaper")} · ${cheaper.length}</div>
             <div class="card">${cheaper.map((item) => this.renderCheaper(item))}</div>`
         : nothing}
-      ${others.length
-        ? html`<div class="section">${localize("promo_all")} · ${others.length}</div>
+      ${rows.length
+        ? html`<div class="section">${localize("promo_all")} · ${rows.length}</div>
             <div class="card">
               ${repeat(
-                others,
+                rows,
                 (product) => product.id,
                 (product) =>
                   html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`,
               )}
             </div>`
         : nothing}
+      ${hiddenLine(count, this.showAll, this.ctx, this.toggle)}
     `;
   }
+
+  private toggle = () => {
+    this.showAll = !this.showAll;
+  };
 
   private renderMine(item: Item) {
     const { change, format, localize } = this.ctx;
@@ -87,7 +100,7 @@ export class PhPromotionsView extends LitElement {
         <div class="grow">
           <div class="name">${item.name}</div>
           ${details(product, format)} ${promotionChip(product, format)}
-          ${stockChip(product, localize)}
+          ${stockChip(product, localize)} ${kindChip(product, this.ctx)}
         </div>
         <ph-stepper
           .value=${value}

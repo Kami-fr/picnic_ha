@@ -1,6 +1,6 @@
 /** The sums and the sorting behind the list. Pure, and tested as such. */
 
-import type { Aisle, Item, Product, Slot, State } from "../types";
+import type { Aisle, Item, Kind, Product, Slot, State } from "../types";
 import type { Formatter } from "./format";
 
 /** What so many of a product cost: some get cheaper by the pair. */
@@ -99,6 +99,22 @@ export function byAisle(items: Item[], aisles: Aisle[]): Group[] {
   });
 
   return groups.filter((group) => group.items.length > 0);
+}
+
+/** What the vegetarian mode holds against a product; nothing while it is off. */
+export function kindOf(product: Product, state: State): Kind | null {
+  return state.vegetarian ? (product.not_vegetarian ?? state.found[product.id] ?? null) : null;
+}
+
+/** The products to show, and how many the vegetarian mode is about. */
+export function sorted(
+  products: Product[],
+  state: State,
+  showAll: boolean,
+): { shown: Product[]; count: number } {
+  const kept = products.filter((product) => kindOf(product, state) === null);
+
+  return { shown: showAll ? products : kept, count: products.length - kept.length };
 }
 
 /** Items whose own product is on promotion. */

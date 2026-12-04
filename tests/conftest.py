@@ -11,6 +11,7 @@ committed.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Coroutine
 from dataclasses import replace
 from pathlib import Path
@@ -26,7 +27,14 @@ from homeassistant.core import HomeAssistant
 from custom_components.picnic_ha.account import Account
 from custom_components.picnic_ha.api import PicnicClient
 from custom_components.picnic_ha.const import DOMAIN
-from custom_components.picnic_ha.models import Aisle, Cart, CartArticle, Place, Product
+from custom_components.picnic_ha.models import (
+    Aisle,
+    Cart,
+    CartArticle,
+    Place,
+    Product,
+    ProductPage,
+)
 from custom_components.picnic_ha.usual import UsualProduct
 
 
@@ -256,6 +264,7 @@ class FakeCartClient(PicnicClient):
         self.promotions: list[Product] = []
         self.sections: dict[str, list[Product]] = {}
         self.places: dict[str, Place] = {}
+        self.ingredients: dict[str, str] = {}
         self.stock: dict[str, bool] = {}
         self.pages: list[str] = []
         self.slot: str | None = None
@@ -340,8 +349,12 @@ class FakeCartClient(PicnicClient):
         self._read(f"section {section_id}")
         return self.sections.get(section_id, [])
 
-    async def get_place(self, product_id: str) -> Place | None:
-        """Return where the test put a product."""
+    async def get_product_page(self, product_id: str) -> ProductPage:
+        """Return where the test put a product, and what it put in it."""
 
+        # Picnic never answers at once.
+        await asyncio.sleep(0)
         self._read(f"place {product_id}")
-        return self.places.get(product_id)
+        return ProductPage(
+            self.places.get(product_id), self.ingredients.get(product_id, "")
+        )

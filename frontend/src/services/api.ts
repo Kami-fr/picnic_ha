@@ -19,6 +19,8 @@ export class PicnicApi {
 
   public refresh = () => this.send<void>("refresh");
 
+  public setVegetarian = (vegetarian: boolean) => this.send<void>("vegetarian", { vegetarian });
+
   public readCart = () => this.send<void>("cart");
 
   public fillCart = () => this.send<FillResult>("cart/fill");

@@ -127,11 +127,13 @@ async def _search(account: Account, message: Message) -> list[Message]:
 
 
 async def _promotions(account: Account, message: Message) -> list[Message]:
+    account.async_check_ingredients(account.promotions)
     return [describe(account, product) for product in account.promotions]
 
 
 async def _new(account: Account, message: Message) -> Message:
     sections, promotions = account.new_products
+    account.async_check_ingredients([*sections, *promotions])
     return {
         "sections": [describe(account, product) for product in sections],
         "promotions": [describe(account, product) for product in promotions],
@@ -168,6 +170,7 @@ async def _undo(account: Account, message: Message) -> None:
 async def _candidates(account: Account, message: Message) -> list[Message]:
     item = account.item(message["product_id"])
     close = account.close_products(item)[:MAX_CANDIDATES]
+    account.async_check_ingredients(close)
     return [describe(account, product) for product in close]
 
 
@@ -181,6 +184,10 @@ async def _remove_substitute(account: Account, message: Message) -> None:
 
 async def _take_substitute(account: Account, message: Message) -> None:
     account.async_take_substitute(message["product_id"], message["other_id"])
+
+
+async def _vegetarian(account: Account, message: Message) -> None:
+    account.async_set_vegetarian(message["vegetarian"])
 
 
 async def _cart(account: Account, message: Message) -> None:
@@ -236,6 +243,7 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
     "substitute/add": (_PAIR, _add_substitute),
     "substitute/remove": (_PAIR, _remove_substitute),
     "substitute/take": (_PAIR, _take_substitute),
+    "vegetarian": ({vol.Required("vegetarian"): bool}, _vegetarian),
     "cart": ({}, _cart),
     "cart/fill": ({}, _fill),
     "cart/change": ({**_PRODUCT, vol.Required("change"): _CHANGE}, _change_cart),
@@ -255,6 +263,10 @@ def state(account: Account) -> Message:
         "cart": _describe_cart(account, account.cart) if account.cart else None,
         "refreshed_at": account.refreshed_at and account.refreshed_at.isoformat(),
         "refreshing": account.refreshing,
+        # Null where meat cannot be told: there is nothing to switch on.
+        "vegetarian": account.vegetarian if account.can_be_vegetarian else None,
+        # For the products sent before their ingredients were read.
+        "found": account.found if account.vegetarian else {},
     }
 
 
@@ -273,6 +285,7 @@ def describe(account: Account, product: Product) -> Message:
         "unit": product.unit,
         "available": product.available,
         "new": product.is_new,
+        "not_vegetarian": account.kind_of(product),
         "image_url": _image(account, product.image_id),
     }
 

@@ -41,6 +41,8 @@ usual shopping list, follow purchase history, and see delivery slots.
 - The delivery slot at the top, to see it and to change it.
 - A search over the whole catalogue: the star keeps a product in the list, the
   plus puts it straight in the cart.
+- **Vegetarian mode**, in the menu, for the whole house (French shop only): see
+  below.
 
 A product is an equivalent when Picnic files it in the same family, it holds
 between half and twice as much, and it costs at least 5 % less per kilo, litre
@@ -50,6 +52,21 @@ several units ("2+1 free") are shown, but not counted in the comparison.
 Prices, promotions, aisles and the stock of the list are read once a day, one
 page at a time, with one small search per product of the list for its stock, and
 whenever *Update prices and stock* is pressed in the menu.
+
+### The vegetarian mode
+
+It hides the products with meat, fish, seafood, gelatine or animal fat from the
+search, the promotions, the new products and what is proposed instead of a
+product. A line says how many are hidden, and shows them on demand. Those of the
+list stay there, with a label, and still go in the cart. The two actions below
+are not filtered.
+
+Picnic labels nothing as vegetarian, so it is worked out: from the name first,
+then, for prepared dishes, sauces and sweets, from the ingredients on the
+product's page. Those are read in the background, one product at a time, and
+remembered: the first time, a "pizza royale" is shown for a moment, then goes.
+**It can be wrong**: rennet in cheese is not looked for, and some pages list no
+ingredients. Read the label of what matters to you.
 
 ## The calendar
 

@@ -3,9 +3,10 @@ import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, icon, photo, promotionChip, stockChip } from "../components/parts";
+import { details, hiddenLine, icon, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-dialog";
 import type { Context } from "../context";
+import { sorted } from "../services/list";
 import { fieldStyles, sharedStyles } from "../styles";
 import type { Item, Product } from "../types";
 
@@ -26,6 +27,9 @@ export class PhSubstituteDialog extends LitElement {
 
   @state() private found?: Product[];
 
+  /** Also what the vegetarian mode hides. */
+  @state() private showAll = false;
+
   public static styles = [
     sharedStyles,
     fieldStyles,
@@ -39,7 +43,7 @@ export class PhSubstituteDialog extends LitElement {
         margin-left: 0;
       }
 
-      .row {
+      .row:not(.hidden-line) {
         min-height: 76px;
         padding: 8px 0;
         border-top: 1px solid var(--ph-divider);
@@ -92,23 +96,29 @@ export class PhSubstituteDialog extends LitElement {
       this.item.product_id,
       ...this.item.substitutes.map((product) => product.id),
     ]);
-    const shown = (products ?? []).filter((product) => !known.has(product.id));
+    const others = (products ?? []).filter((product) => !known.has(product.id));
+    const { shown, count } = sorted(others, this.ctx.state, this.showAll);
 
-    if (shown.length === 0) {
+    if (others.length === 0) {
       return html`<div class="empty">
         ${localize(this.found ? "search_nothing" : "substitute_none")}
       </div>`;
     }
 
     return html`
-      ${this.found ? nothing : html`<div class="section">${localize("same_family")}</div>`}
+      ${this.found || !shown.length ? nothing : html`<div class="section">${localize("same_family")}</div>`}
       ${repeat(
         shown,
         (product) => product.id,
         (product) => this.renderProduct(product),
       )}
+      ${hiddenLine(count, this.showAll, this.ctx, this.toggle)}
     `;
   }
+
+  private toggle = () => {
+    this.showAll = !this.showAll;
+  };
 
   private renderProduct(product: Product) {
     const { busy, format, localize } = this.ctx;
@@ -119,7 +129,7 @@ export class PhSubstituteDialog extends LitElement {
         <div class="grow">
           <div class="name two">${product.name}</div>
           ${details(product, format)} ${promotionChip(product, format)}
-          ${stockChip(product, localize)}
+          ${stockChip(product, localize)} ${kindChip(product, this.ctx)}
         </div>
         <button
           class="round"
@@ -170,12 +180,14 @@ export class PhSubstituteDialog extends LitElement {
 
     if (!term) {
       this.found = undefined;
+      this.showAll = false;
 
       return;
     }
 
     void this.ctx.run("substitutes", async () => {
       this.found = await this.ctx.api.search(term);
+      this.showAll = false;
     });
   };
 }

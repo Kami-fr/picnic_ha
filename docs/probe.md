@@ -102,7 +102,7 @@ Pages are trees of widgets made for the app. What the integration reads in them:
 | `promo-page-root` | Every product on promotion: the label ("2+1 offert") and, for half of them, the price before. No end date. |
 | `search-page-root` | The aisles, in the order of the shop. |
 | `L2-category-page-root?category_id=…` | Every product of a section, with its family and its price per unit. |
-| `product-details-page-root?id=…&show_category_action=true` | A link to the aisle, the section and the family of the product. |
+| `product-details-page-root?id=…&show_category_action=true` | A link to the aisle, the section and the family of the product. Its ingredients, as the text right after the title `**Ingrédients**`; "Contient" and "Peut contenir" are followed by allergens (2026-12-04). A quarter of a megabyte to one. |
 
 - The promotion is in `analytics.contexts[].data` of the widget around a tile;
   the price per unit is only in its displayed text ("€1.18/l").
@@ -117,6 +117,11 @@ Pages are trees of widgets made for the app. What the integration reads in them:
   wrapped in a colour. No page of all the new products was found.
 - **Gifts in the cart**: the line has a `PRICE` decorator whose `display_price` is
   0, and the article is `IMMUTABLE`.
+
+Nothing says that a product is vegetarian (2026-12-04): neither the tiles, nor the
+product pages read, nor the filters of a search. Those filters
+(`sellingUnitIdsByFacetIds`) also hold `category_level_3.<family>`, with the same
+ids as the families of a section page, for every product found.
 
 ## Endpoints
 

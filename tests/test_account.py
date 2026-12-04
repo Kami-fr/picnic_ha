@@ -498,7 +498,7 @@ async def test_a_page_picnic_refuses_does_not_stop_the_others(
         return await search(term)
 
     monkeypatch.setattr(account.client, "get_section", section)
-    monkeypatch.setattr(account.client, "get_place", place)
+    monkeypatch.setattr(account.client, "get_product_page", place)
     monkeypatch.setattr(account.client, "search", stock)
     account.client.sections["20"] = [replace(COFFEE, price=399), ARABICA]
 
@@ -575,3 +575,169 @@ async def test_a_swap_put_in_before_an_interruption_ends_with_the_cart(
     account.client.cart.clear()
     await account.async_read_cart()
     assert account.items[0].swap is None
+
+
+# The vegetarian mode
+
+HAM = "Pâte, jambon de porc, mozzarella"
+ROYAL = product("s10", "Pizza royale", 300, 7.5, family="f9")
+CHEESE = product("s11", "Pizza 3 fromages", 280, 7.0, family="f9")
+
+
+def read(account: Account) -> list[str]:
+    """Return the products whose page was read."""
+
+    return [
+        page.removeprefix("place ")
+        for page in account.client.pages
+        if page.startswith("place ")
+    ]
+
+
+async def test_only_the_doubtful_are_read_and_only_once(
+    account: Account, entry: Any
+) -> None:
+    account.client.ingredients = {"s10": HAM, "s11": "Pâte, mozzarella"}
+    account.client.products = [ROYAL, CHEESE, product("s12", "Jambon", 200, 10.0)]
+    await account.async_search("pizza")
+    await settle(entry)
+    assert read(account) == []
+
+    account.async_set_vegetarian(True)
+    await account.async_search("pizza")
+    # Shown as it is until somebody knows better.
+    assert account.kind_of(ROYAL) is None
+    await settle(entry)
+    await account.async_search("pizza")
+    await settle(entry)
+
+    assert read(account) == ["s10", "s11"]
+    assert account.kind_of(ROYAL) == "meat"
+    assert account.kind_of(CHEESE) is None
+    assert account.found == {"s10": "meat"}
+
+
+async def test_a_silent_name_is_read_among_hams(account: Account, entry: Any) -> None:
+    account.client.ingredients = {"s10": "Jambon frais de porc, sel"}
+    account.client.products = [
+        replace(product(key, name, 300, 10.0), families=(), shelves=("f7",))
+        for key, name in (
+            ("s10", "Le bon paris"),
+            ("s11", "Jambon cru"),
+            ("s12", "Jambon blanc"),
+        )
+    ] + [replace(product("s13", "Gouda", 300, 10.0), families=(), shelves=("f8",))]
+    account.async_set_vegetarian(True)
+
+    found = await account.async_search("jambon")
+    await settle(entry)
+
+    assert read(account) == ["s10"]
+    assert [account.kind_of(one) for one in found] == ["meat", "meat", "meat", None]
+
+
+async def test_what_was_read_survives_a_restart(
+    hass: HomeAssistant, entry: Any, account: Account
+) -> None:
+    account.client.ingredients = {"s10": HAM}
+    account.client.products = [ROYAL, CHEESE]
+    account.async_set_vegetarian(True)
+    await account.async_search("pizza")
+    await settle(entry)
+    await account.async_unload()
+
+    again = make_account(hass, entry)
+    again.client.products = [ROYAL, CHEESE]
+    await again.async_load()
+    assert again.vegetarian
+    assert again.kind_of(ROYAL) == "meat"
+    await again.async_search("pizza")
+    await settle(entry)
+
+    # The page of the other said nothing: worth another look.
+    assert read(again) == ["s11"]
+
+
+async def test_reading_stops_when_picnic_asks_for_a_pause(
+    account: Account, entry: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    async def page(product_id: str) -> None:
+        asked.append(product_id)
+        raise PicnicRateLimitedError("60")
+
+    monkeypatch.setattr(account.client, "get_product_page", page)
+    account.client.products = [ROYAL, CHEESE]
+    account.async_set_vegetarian(True)
+    await account.async_search("pizza")
+    await settle(entry)
+    assert asked == ["s10"]
+
+    # Not given up for good.
+    await account.async_search("pizza")
+    await settle(entry)
+    assert asked == ["s10", "s10"]
+
+
+async def test_a_refused_page_does_not_stop_the_next(
+    account: Account, entry: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    get_page = account.client.get_product_page
+
+    async def page(product_id: str) -> Any:
+        if product_id == "s10":
+            raise PicnicResponseError(404, "NOT_FOUND", "Gone")
+        return await get_page(product_id)
+
+    monkeypatch.setattr(account.client, "get_product_page", page)
+    account.client.products = [ROYAL, CHEESE]
+    account.async_set_vegetarian(True)
+    await account.async_search("pizza")
+    await settle(entry)
+
+    assert read(account) == ["s11"]
+
+
+async def test_switching_the_mode_off_stops_the_reading(
+    account: Account, entry: Any
+) -> None:
+    account.client.products = [ROYAL, CHEESE]
+    account.async_set_vegetarian(True)
+    await account.async_search("pizza")
+    account.async_set_vegetarian(False)
+    await settle(entry)
+
+    # The one that had left already.
+    assert read(account) == ["s10"]
+
+
+async def test_meat_is_neither_proposed_nor_taken_off_the_list(
+    account: Account, entry: Any
+) -> None:
+    account.items = [
+        UsualProduct("s11", "Pizza", 1, section_id="90", family_id="f9", aisle_id="2")
+    ]
+    cheaper = replace(ROYAL, price=200, unit_price=5.0)
+    account.client.sections = {"90": [CHEESE, cheaper]}
+    account.client.ingredients = {"s10": HAM, "s11": "Pâte, lardons"}
+    await account.async_refresh()
+    assert account.equivalent(account.items[0]).product.id == "s10"
+
+    account.async_set_vegetarian(True)
+    await settle(entry)
+
+    assert account.equivalent(account.items[0]) is None
+    assert account.kind_of(account.product("s11")) == "meat"
+    assert account.ticked() == [CartLine("s11", "Pizza", 1)]
+
+
+async def test_no_vegetarian_mode_where_the_words_are_not_known(
+    account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(account.client, "_country", "nl")
+
+    account.async_set_vegetarian(True)
+
+    assert not account.vegetarian
+    assert account.kind_of(product("s1", "Jambon", 1, 1.0)) is None

@@ -1,7 +1,9 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 
+import type { Context } from "../context";
 import type { Formatter } from "../services/format";
-import type { Localizer } from "../services/localize";
+import { kindOf } from "../services/list";
+import { counted, type Localizer } from "../services/localize";
 import type { Product } from "../types";
 
 /** A Material Design icon, drawn from its path. */
@@ -55,4 +57,36 @@ export function stockChip(product: Product, localize: Localizer): TemplateResult
   return product.available === false
     ? html`<span class="chip missing">${localize("out_of_stock")}</span>`
     : nothing;
+}
+
+/** Meat or fish, while the vegetarian mode is on. */
+export function kindChip(
+  product: Product,
+  { localize, state }: Context,
+): TemplateResult | typeof nothing {
+  const kind = kindOf(product, state);
+
+  return kind === null
+    ? nothing
+    : html`<span class="chip missing">${localize(`kind_${kind}`)}</span>`;
+}
+
+/** How many products the vegetarian mode is about, to show them or hide them again. */
+export function hiddenLine(
+  count: number,
+  showAll: boolean,
+  { format, localize }: Context,
+  toggle: () => void,
+): TemplateResult | typeof nothing {
+  return count === 0
+    ? nothing
+    : html`<div class="card row hidden-line">
+        <div class="grow">
+          <div>${counted(localize, format.language, showAll ? "revealed" : "hidden", count)}</div>
+          <div class="muted">${localize("vegetarian")}</div>
+        </div>
+        <button class="button soft" aria-pressed=${showAll ? "true" : "false"} @click=${toggle}>
+          ${localize(showAll ? "hide" : "show")}
+        </button>
+      </div>`;
 }

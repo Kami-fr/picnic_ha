@@ -29,10 +29,10 @@ from .models import (
     Aisle,
     Cart,
     DeliverySummary,
-    Place,
     Product,
+    ProductPage,
     aisles_from_page,
-    place_from_page,
+    product_page,
     products_from_page,
 )
 
@@ -213,6 +213,12 @@ class PicnicClient:
         """Return the current auth token."""
 
         return self._token
+
+    @property
+    def country(self) -> str:
+        """Return the country of the shop, in lower case."""
+
+        return self._country
 
     @property
     def device_id(self) -> str:
@@ -459,13 +465,13 @@ class PicnicClient:
             path += f"&l3_category_id={quote(family_id)}"
         return await self._page(path, products_from_page)
 
-    async def get_place(self, product_id: str) -> Place | None:
-        """Return where a product stands in the shop, from its page."""
+    async def get_product_page(self, product_id: str) -> ProductPage:
+        """Return where a product stands in the shop and what is in it."""
 
         return await self._page(
             f"product-details-page-root?id={quote(product_id)}"
             "&show_category_action=true",
-            place_from_page,
+            product_page,
         )
 
     def image_url(self, image_id: str) -> str:

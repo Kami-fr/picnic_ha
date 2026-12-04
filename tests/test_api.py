@@ -26,6 +26,7 @@ from custom_components.picnic_ha.api import (
     PicnicTwoFactorError,
     pause_of,
 )
+from custom_components.picnic_ha.models import ProductPage
 
 from .conftest import cart_answer, search_answer
 
@@ -206,7 +207,7 @@ async def test_pages_of_the_shop(picnic) -> None:
     assert await client.get_aisles() == []
     assert len(await client.get_section("626", "826")) == 2
     assert len(await client.get_section("626")) == 2
-    assert await client.get_place("s1") is None
+    assert await client.get_product_page("s1") == ProductPage(None, "")
 
     assert [request["path"].rsplit("/", 1)[1] for request in fake.requests] == [
         "promo-page-root",

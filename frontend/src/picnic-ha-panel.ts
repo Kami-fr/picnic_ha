@@ -173,6 +173,43 @@ export class PicnicHaPanel extends LitElement {
         font-size: 13px;
       }
 
+      .menu .option {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .switch {
+        position: relative;
+        flex: none;
+        width: 40px;
+        height: 24px;
+        border-radius: 12px;
+        background: var(--ph-divider);
+        transition: background 0.15s;
+      }
+
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--ph-muted);
+        transition: transform 0.15s;
+      }
+
+      [aria-checked="true"] .switch {
+        background: var(--ph-primary);
+      }
+
+      [aria-checked="true"] .switch::after {
+        background: var(--ph-on-primary);
+        transform: translateX(16px);
+      }
+
       main {
         flex: 1;
         width: 100%;
@@ -516,7 +553,7 @@ export class PicnicHaPanel extends LitElement {
   }
 
   private renderMenu() {
-    const { refreshed_at: refreshedAt, refreshing } = this.data!;
+    const { refreshed_at: refreshedAt, refreshing, vegetarian } = this.data!;
 
     return html`
       <div class="menu">
@@ -528,6 +565,20 @@ export class PicnicHaPanel extends LitElement {
               : this.localize("never_refreshed")}
           </div>
         </button>
+        ${vegetarian === null
+          ? nothing
+          : html`<button
+              class="option"
+              role="switch"
+              aria-checked=${vegetarian ? "true" : "false"}
+              @click=${() => this.run("vegetarian", () => this.api.setVegetarian(!vegetarian))}
+            >
+              <div class="grow">
+                ${this.localize("vegetarian")}
+                <div class="muted">${this.localize("vegetarian_for")}</div>
+              </div>
+              <span class="switch"></span>
+            </button>`}
       </div>
     `;
   }

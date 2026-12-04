@@ -2,7 +2,7 @@ import { mdiClose, mdiPlus } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
-import { details, icon, photo, promotionChip, stockChip } from "../components/parts";
+import { details, icon, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-dialog";
 import type { Context } from "../context";
 import { taken } from "../services/list";
@@ -92,6 +92,7 @@ export class PhItemDialog extends LitElement {
             ${details(product, format)}
             <div class="muted">${format.unitPrice(product)}</div>
             ${promotionChip(product, format)} ${stockChip(product, localize)}
+            ${kindChip(product, this.ctx)}
           </div>
         </div>
         ${this.item.swap
@@ -129,6 +130,7 @@ export class PhItemDialog extends LitElement {
         <div class="grow">
           <div class="name two">${product.name}</div>
           ${details(product, format)} ${stockChip(product, localize)}
+          ${kindChip(product, this.ctx)}
         </div>
         <button
           class="round star"

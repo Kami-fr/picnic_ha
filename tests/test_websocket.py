@@ -310,3 +310,33 @@ async def test_an_unloaded_account_says_it_is_over(panel: Panel) -> None:
     await panel.account.async_unload()
 
     assert panel.states()[-1] is None
+
+
+async def test_vegetarian_mode(panel: Panel) -> None:
+    panel.account.client.products = [
+        product("s10", "Pizza royale", 300, 7.5),
+        product("s11", "Jambon", 200, 10.0),
+    ]
+    panel.account.client.ingredients = {"s10": "Pâte, jambon de porc"}
+    await panel.send("subscribe")
+    assert (panel.states()[0]["vegetarian"], panel.states()[0]["found"]) == (False, {})
+
+    assert (await panel.send("vegetarian", vegetarian=True))["success"]
+    assert panel.states()[-1]["vegetarian"] is True
+    found = (await panel.send("search", term="pizza"))["result"]
+    assert [one["not_vegetarian"] for one in found] == [None, "meat"]
+    for task in panel.entries[0].tasks:
+        await task
+
+    # The search is on the screen already: the state says what it missed.
+    assert panel.states()[-1]["found"] == {"s10": "meat"}
+
+
+async def test_no_switch_in_a_shop_that_is_not_french(
+    panel: Panel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(panel.account.client, "_country", "nl")
+
+    await panel.send("subscribe")
+
+    assert panel.states()[0]["vegetarian"] is None

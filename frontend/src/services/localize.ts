@@ -18,6 +18,18 @@ const EN = {
   refreshed: "Prices of {when}",
   never_refreshed: "Prices not read yet",
 
+  vegetarian: "Vegetarian mode",
+  vegetarian_for: "For the whole house",
+  hidden_one: "{count} product hidden",
+  hidden_other: "{count} products hidden",
+  revealed_one: "{count} product that is not vegetarian",
+  revealed_other: "{count} products that are not vegetarian",
+  show: "Show",
+  hide: "Hide",
+  kind_meat: "Meat",
+  kind_fish: "Fish",
+  kind_animal: "Not vegetarian",
+
   no_slot: "Choose a delivery slot",
   order_before: "Order before {when}",
   cut_off_passed: "Too late to order for this slot",
@@ -119,6 +131,18 @@ const FR: Record<Key, string> = {
   refreshed: "Prix du {when}",
   never_refreshed: "Prix pas encore lus",
 
+  vegetarian: "Mode végétarien",
+  vegetarian_for: "Pour toute la maison",
+  hidden_one: "{count} produit masqué",
+  hidden_other: "{count} produits masqués",
+  revealed_one: "{count} produit non végétarien",
+  revealed_other: "{count} produits non végétariens",
+  show: "Afficher",
+  hide: "Masquer",
+  kind_meat: "Viande",
+  kind_fish: "Poisson",
+  kind_animal: "Non végétarien",
+
   no_slot: "Choisir un créneau de livraison",
   order_before: "À commander avant {when}",
   cut_off_passed: "Trop tard pour commander sur ce créneau",
@@ -215,7 +239,7 @@ export function localizer(language: string): Localizer {
 export function counted(
   localize: Localizer,
   language: string,
-  key: "products" | "fill_added" | "missing",
+  key: "products" | "fill_added" | "missing" | "hidden" | "revealed",
   count: number,
 ): string {
   const form = new Intl.PluralRules(language).select(count) === "one" ? "one" : "other";
