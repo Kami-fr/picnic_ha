@@ -83,5 +83,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # No icon yet: it comes with the first entities.
-          ignore: brands
