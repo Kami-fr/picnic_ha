@@ -112,6 +112,20 @@ def test_a_silent_name_among_hams() -> None:
         ("Bœuf marinade citron", "", MEAT),
         ("Épices pour poisson", "", None),
         ("Knacki végétales", "Eau, blanc d'œuf, arôme naturel de porc", None),
+        # A note after the list is not an ingredient; a star in the list is.
+        (
+            "Fleury Michon lentilles corail curry cumin",
+            "Eau *, lentilles corail 20%, blanc d'OEUF poudre, bouillon (eau, CÉLERI)."
+            " * Nous avons besoin de beaucoup d'eau : au final, moins d'eau qu'une"
+            " tranche de jambon",
+            None,
+        ),
+        ("Rillettes", "Viande de porc* 80%, sel. *Origine France", MEAT),
+        (
+            "Quiche",
+            "Farine*, lardons* (porc), œufs. *Issu de l'agriculture biologique",
+            MEAT,
+        ),
     ],
 )
 def test_ingredients(name: str, ingredients: str | None, kind: str | None) -> None:

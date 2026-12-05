@@ -132,6 +132,9 @@ _MAY = (
     r"|presence (?:eventuelle|possible)|fabrique (?:dans|sur)|elabore dans un atelier)"
 )
 _TRACES = re.compile(rf"\({_MAY}[^)]*\)|{_MAY}[^.]*")
+#: "Eau*, lentilles… * Moins d'eau qu'une tranche de jambon": a note after the
+#: list, from an asterisk that opens a sentence to the next asterisk.
+_NOTE = re.compile(r"(?:^|[.;])\s*\*+\s*[a-z][^*]*")
 
 
 def _plain(text: str) -> str:
@@ -201,5 +204,5 @@ def kind_of(name: str, ingredients: str | None) -> str | None:
         return kind
     if not ingredients:
         return _find(_GOES_WITH.sub(" ", _TASTE.sub(" ", food)))
-    text = _NOT_IT.sub(" ", _TRACES.sub(" ", _plain(ingredients)))
+    text = _NOT_IT.sub(" ", _TRACES.sub(" ", _NOTE.sub(" ", _plain(ingredients))))
     return _find(_TASTE.sub(" ", text))
