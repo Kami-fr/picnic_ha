@@ -7,7 +7,7 @@ import "../components/ph-stepper";
 import type { Context } from "../context";
 import { byAisle, choiceLabel, choices, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
-import type { Equivalent, Item, Product } from "../types";
+import type { Item, Product } from "../types";
 
 /** The usual products, aisle by aisle, with the cheaper ones right under. */
 @customElement("ph-list-view")
@@ -194,9 +194,6 @@ export class PhListView extends LitElement {
         </div>
         ${item.selected && item.variants.length ? this.renderVariants(item) : nothing}
         ${item.selected && item.proposal ? this.renderProposal(item, item.proposal) : nothing}
-        ${item.selected && item.equivalent
-          ? this.renderEquivalent(item, item.equivalent)
-          : nothing}
       </div>
     `;
   }
@@ -298,49 +295,6 @@ export class PhListView extends LitElement {
     `;
   }
 
-  private renderEquivalent(item: Item, equivalent: Equivalent) {
-    const { format, open } = this.ctx;
-    const { product, saving, percent } = equivalent;
-
-    return html`
-      <div class="equivalent">
-        ${photo(product.image_url, "small")}
-        <div class="grow">
-          <div class="name">${product.name}</div>
-          <div class="muted one-line">
-            ${format.money(product.price)} · ${this.reason(item, equivalent)}
-          </div>
-        </div>
-        <button
-          class="button soft"
-          @click=${() => open({ kind: "equivalent", id: item.product_id })}
-        >
-          ${saving !== null && saving > 0 ? format.less(saving) : format.percentLess(percent)}
-        </button>
-      </div>
-    `;
-  }
-
-  /** Why it is cheaper, in the fewest words. */
-  private reason(item: Item, equivalent: Equivalent): string {
-    const { format, localize } = this.ctx;
-    const { product, quantity } = equivalent;
-
-    if (product.promotion !== null) {
-      return product.old_price === null
-        ? product.promotion
-        : localize("usually", { amount: format.money(product.old_price) });
-    }
-
-    if (quantity !== item.quantity) {
-      return localize("instead_price", {
-        count: item.quantity,
-        amount: format.money(item.product.price),
-      });
-    }
-
-    return format.unitPrice(product);
-  }
 }
 
 declare global {

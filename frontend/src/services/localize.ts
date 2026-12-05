@@ -95,7 +95,6 @@ const EN = {
   each_time: "Always",
   once: "This time",
   never: "Never propose this product again",
-  instead_price: "Instead of {count} × {amount}",
 
   out_of_stock: "Out of stock",
   missing_one: "{count} product out of stock",
@@ -255,7 +254,6 @@ const FR: Record<Key, string> = {
   each_time: "Toujours",
   once: "Cette fois",
   never: "Ne plus proposer ce produit",
-  instead_price: "Au lieu de {count} × {amount}",
 
   out_of_stock: "En rupture",
   missing_one: "{count} produit en rupture",

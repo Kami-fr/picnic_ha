@@ -28,8 +28,9 @@ usual shopping list, follow purchase history, and see delivery slots.
 
 - **My list**, aisle by aisle in the order of the shop. Tick what to take this
   time, set how many, then *Put in the cart*. Nothing reaches Picnic before.
-- **Cheaper equivalents**, right under the product they could replace. Take
-  one this time only, for good, or never see it again.
+- **Cheaper equivalents** on promotion, in *Promos* under *Cheaper than my
+  list*: take one this time only, for good, or never see it again. The list
+  itself shows only the choices you added.
 - **Substitutes**: in the window of a product, the ones that will do when it is
   out of stock, in order. The first available is then shown under it: *Take it*
   puts it in its place until the usual product is back. Without a substitute,
