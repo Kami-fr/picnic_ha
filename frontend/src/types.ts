@@ -53,6 +53,8 @@ export interface Item {
   substitutes: Product[];
   /** What could replace it now: a substitute (`chosen`) or the closest product. */
   proposal: { product: Product; quantity: number; chosen: boolean } | null;
+  /** When a delivery last brought it, over the last year. */
+  last_purchase: string | null;
 }
 
 export interface Aisle {
@@ -92,10 +94,23 @@ export interface Cart {
   slot_chosen: boolean;
 }
 
+/** A delivery ordered already, still to come. */
+export interface Order {
+  id: string;
+  start: string;
+  end: string;
+  /** The arrival window Picnic announces on the day. */
+  arrival_start: string | null;
+  arrival_end: string | null;
+  on_the_way: boolean;
+}
+
 export interface State {
   items: Item[];
   aisles: Aisle[];
   cart: Cart | null;
+  /** The soonest first. */
+  orders: Order[];
   refreshed_at: string | null;
   refreshing: boolean;
   /** Null in a shop where meat cannot be told. */

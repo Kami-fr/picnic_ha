@@ -1,4 +1,4 @@
-import { mdiChevronRight, mdiDotsVertical, mdiMagnify, mdiTruck } from "@mdi/js";
+import { mdiChevronRight, mdiDotsVertical, mdiMagnify, mdiTruck, mdiTruckFast } from "@mdi/js";
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -22,7 +22,7 @@ import {
 } from "./services/list";
 import { counted, errorText, localizer, type Localizer } from "./services/localize";
 import { sharedStyles } from "./styles";
-import type { FillResult, HomeAssistant, Item, Line, State } from "./types";
+import type { FillResult, HomeAssistant, Item, Line, Order, State } from "./types";
 import "./views/ph-cart-view";
 import "./views/ph-list-view";
 import "./views/ph-new-view";
@@ -228,6 +228,15 @@ export class PicnicHaPanel extends LitElement {
 
       .delivery svg {
         color: var(--ph-muted);
+      }
+
+      /* One row, not a list: no line between the icon and the words. */
+      div.card.order > * + * {
+        border-top: none;
+      }
+
+      .order {
+        margin-bottom: 8px;
       }
 
       .views {
@@ -614,11 +623,33 @@ export class PicnicHaPanel extends LitElement {
     `;
   }
 
+  /** A delivery ordered already: when it comes, and how far along it is. */
+  private renderOrder(order: Order) {
+    const start = order.arrival_start ?? order.start;
+    const end = order.arrival_end ?? order.end;
+    const step = order.on_the_way
+      ? "order_on_the_way"
+      : order.arrival_start
+        ? "order_announced"
+        : "order_placed";
+
+    return html`
+      <div class="card row delivery order">
+        ${icon(mdiTruckFast, 26)}
+        <div class="grow">
+          <div class="name">${this.format.day(start)} · ${this.format.window({ start, end })}</div>
+          <div class="muted one-line">${this.localize(step)}</div>
+        </div>
+      </div>
+    `;
+  }
+
   private renderDelivery() {
     const slot = chosenSlot(this.data!);
     const cutOff = slot?.cut_off;
 
     return html`
+      ${this.data!.orders.map((order) => this.renderOrder(order))}
       <button
         class="card row delivery"
         ?disabled=${!this.data!.cart}

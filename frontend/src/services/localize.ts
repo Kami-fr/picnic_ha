@@ -31,6 +31,12 @@ const EN = {
   kind_animal: "Not vegetarian",
 
   no_slot: "Choose a delivery slot",
+  order_placed: "Order placed",
+  order_announced: "Order placed · arrival time announced",
+  order_on_the_way: "On the way",
+  last_purchase_today: "Last bought today",
+  last_purchase_one: "Last bought on {date}, {count} day ago",
+  last_purchase_other: "Last bought on {date}, {count} days ago",
   order_before: "Order before {when}",
   cut_off_passed: "Too late to order for this slot",
   slot_title: "Delivery slot",
@@ -144,6 +150,12 @@ const FR: Record<Key, string> = {
   kind_animal: "Non végétarien",
 
   no_slot: "Choisir un créneau de livraison",
+  order_placed: "Commande passée",
+  order_announced: "Commande passée · heure d'arrivée annoncée",
+  order_on_the_way: "En route",
+  last_purchase_today: "Dernier achat aujourd'hui",
+  last_purchase_one: "Dernier achat le {date}, il y a {count} jour",
+  last_purchase_other: "Dernier achat le {date}, il y a {count} jours",
   order_before: "À commander avant {when}",
   cut_off_passed: "Trop tard pour commander sur ce créneau",
   slot_title: "Créneau de livraison",
@@ -239,12 +251,13 @@ export function localizer(language: string): Localizer {
 export function counted(
   localize: Localizer,
   language: string,
-  key: "products" | "fill_added" | "missing" | "hidden" | "revealed",
+  key: "products" | "fill_added" | "missing" | "hidden" | "revealed" | "last_purchase",
   count: number,
+  values: Record<string, string | number> = {},
 ): string {
   const form = new Intl.PluralRules(language).select(count) === "one" ? "one" : "other";
 
-  return localize(`${key}_${form}`, { count });
+  return localize(`${key}_${form}`, { ...values, count });
 }
 
 /** Name an error the integration sent, or anything else that went wrong. */

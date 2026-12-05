@@ -8,6 +8,7 @@ subscription, on every screen at once.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import websocket_api
@@ -20,7 +21,7 @@ from .account import ALWAYS, NEVER, ONCE, Account, UnknownProductError
 from .api import PicnicAuthError, PicnicError, error_key
 from .const import DOMAIN, MAX_QUANTITY
 from .equivalents import Equivalent
-from .models import Cart, DeliverySlot, Product
+from .models import Cart, DeliverySlot, DeliverySummary, Product
 from .usual import CartLine, UsualProduct
 
 if TYPE_CHECKING:
@@ -261,6 +262,11 @@ def state(account: Account) -> Message:
         "items": [_item(account, item) for item in account.items],
         "aisles": [{"id": aisle.id, "name": aisle.name} for aisle in account.aisles],
         "cart": _describe_cart(account, account.cart) if account.cart else None,
+        "orders": [
+            described
+            for delivery in account.deliveries.upcoming
+            if (described := _describe_order(account, delivery))
+        ],
         "refreshed_at": account.refreshed_at and account.refreshed_at.isoformat(),
         "refreshing": account.refreshing,
         # Null where meat cannot be told: there is nothing to switch on.
@@ -333,6 +339,7 @@ def _item(account: Account, item: UsualProduct) -> Message:
         else None,
         "equivalent": _equivalent(account, equivalent) if equivalent else None,
         "out_of_stock": account.is_out_of_stock(item),
+        "last_purchase": _moment(account.deliveries.last_purchase(item.product_id)),
         "substitutes": [
             describe(account, account.substitute_product(substitute))
             for substitute in item.substitutes
@@ -393,6 +400,23 @@ def _describe_slot(slot: DeliverySlot) -> Message | None:
         "available": slot.is_available,
         "minimum": slot.minimum_order_value,
     }
+
+
+def _describe_order(account: Account, delivery: DeliverySummary) -> Message | None:
+    if delivery.window_start is None or delivery.window_end is None:
+        return None
+    return {
+        "id": delivery.delivery_id,
+        "start": delivery.window_start.isoformat(),
+        "end": delivery.window_end.isoformat(),
+        "arrival_start": _moment(delivery.eta_start),
+        "arrival_end": _moment(delivery.eta_end),
+        "on_the_way": account.deliveries.is_on_the_way(delivery.delivery_id),
+    }
+
+
+def _moment(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
 
 
 def _line(line: CartLine) -> Message:

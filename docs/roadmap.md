@@ -28,5 +28,7 @@ read the purchase history.
 3. Panel: usual list by aisle, promotions, cheaper equivalents, cart, slot and
    search; `picnic_ha.fill_cart` for automations.
 4. The chosen slot and the last hour to order as calendar events.
-5. Purchase history: last purchase and frequency sensors.
-6. An event entity for the steps of a delivery.
+5. Purchase history: the date each usual product was last delivered, in its
+   window in the panel; next and last delivery sensors.
+6. An event entity for the steps of a delivery, and the delivery ordered at the
+   top of the panel and in the calendar.

@@ -80,7 +80,7 @@ export class Formatter {
     return `${this.date(iso, { day: "numeric", month: "short" })} ${this.time(iso)}`;
   }
 
-  public window(slot: Slot): string {
+  public window(slot: Pick<Slot, "start" | "end">): string {
     return `${this.time(slot.start)} – ${this.time(slot.end)}`;
   }
 
@@ -95,6 +95,20 @@ export class Formatter {
     }
 
     return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, "0")}`;
+  }
+
+  /** "20 nov." */
+  public shortDate(iso: string): string {
+    return this.date(iso, { day: "numeric", month: "short" });
+  }
+
+  /** How many days, at home, from a moment to now: 0 on the same day. */
+  public daysSince(iso: string, now: number = Date.now()): number {
+    const day = (key: string) => Date.parse(`${key}T00:00:00Z`);
+
+    return Math.round(
+      (day(this.dayKey(new Date(now).toISOString())) - day(this.dayKey(iso))) / 86400000,
+    );
   }
 
   /** The calendar day a moment falls on at home, to group by. */

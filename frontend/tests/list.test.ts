@@ -51,6 +51,7 @@ function item(id: string, price: number | null, more: Partial<Item> = {}): Item 
     out_of_stock: false,
     substitutes: [],
     proposal: null,
+    last_purchase: null,
     ...more,
   };
 }
@@ -222,6 +223,7 @@ describe("the slot", () => {
       refreshing: false,
       vegetarian: false,
       found: {},
+      orders: [],
       cart: {
         total_count: 0,
         total_price: 0,
@@ -247,6 +249,7 @@ describe("the vegetarian mode", () => {
     items: [],
     aisles: [],
     cart: null,
+    orders: [],
     refreshed_at: null,
     refreshing: false,
     vegetarian,
@@ -295,5 +298,26 @@ describe("texts", () => {
     expect(errorText(localize, { code: "rate_limited" })).toContain("slow down");
     expect(errorText(localize, new Error("x"))).toBe(localize("error_other"));
     expect(errorText(localize, undefined)).toBe(localize("error_other"));
+  });
+});
+
+describe("the last purchase", () => {
+  const now = Date.parse("2026-12-05T08:00:00+01:00");
+
+  it("counts days at home, not hours", () => {
+    expect(fr.daysSince("2026-12-05T00:30:00+01:00", now)).toBe(0);
+    // Late in the evening at home, already the next day in UTC.
+    expect(fr.daysSince("2026-12-04T23:30:00+01:00", now)).toBe(1);
+    expect(fr.daysSince("2026-11-20T19:50:00+01:00", now)).toBe(15);
+  });
+
+  it("says the date and how long ago", () => {
+    const localize = localizer("fr");
+    const date = fr.shortDate("2026-11-20T19:50:00+01:00");
+    const text = (days: number) =>
+      plain(counted(localize, "fr", "last_purchase", days, { date }));
+
+    expect(text(15)).toBe("Dernier achat le 20 nov., il y a 15 jours");
+    expect(text(1)).toBe("Dernier achat le 20 nov., il y a 1 jour");
   });
 });

@@ -38,7 +38,11 @@ usual shopping list, follow purchase history, and see delivery slots.
   then all of them.
 - **New**: the new products of the list's aisles, then those on promotion.
 - **Cart**: what Picnic holds, with its total and what is left to the minimum.
-- The delivery slot at the top, to see it and to change it.
+- The delivery slot at the top, to see it and to change it. A delivery already
+  ordered shows above it until it comes: its slot, then the arrival window,
+  then *On the way*.
+- In the window of a product, the date it was last delivered and how many days
+  ago.
 - A search over the whole catalogue: the star keeps a product in the list, the
   plus puts it straight in the cart.
 - **Vegetarian mode**, in the menu, for the whole house (French shop only): see
@@ -114,7 +118,7 @@ actions:
 ```
 
 What each delivery of the last year brought is read once, a few deliveries an
-hour, for the purchase history of the usual products.
+hour, for the date each usual product was last bought.
 
 ## Actions
 
@@ -172,9 +176,7 @@ the products of the list and of the cart, and how the last requests to Picnic
 went, searched words included. The login, the session, the address and the
 delivery slots are not in it. Read it before posting it all the same.
 
-## Planned features
-
-1. Purchase history shown with the usual products: last purchase and how often.
+## What it does not do
 
 Placing the order and paying stay in the Picnic app.
 

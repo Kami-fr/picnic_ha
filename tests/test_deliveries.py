@@ -245,7 +245,7 @@ async def test_close_to_a_delivery(
 # What the deliveries brought
 
 
-async def test_how_often_a_product_comes(
+async def test_when_a_product_last_came(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client = FakeCartClient()
@@ -264,21 +264,18 @@ async def test_how_often_a_product_comes(
         "d1": delivery_detail([milk, pasta]),
     }
     deliveries, _ = await new_deliveries(hass, client)
-    now = datetime.fromisoformat("2026-12-30T12:00:00+01:00")
-    at(monkeypatch, now)
+    at(monkeypatch, datetime.fromisoformat("2026-12-30T12:00:00+01:00"))
 
     await deliveries.async_read()
 
-    milk_bought = deliveries.purchases("s1000001")
-    assert milk_bought.times == 3
-    assert milk_bought.last == datetime.fromisoformat("2026-12-24T19:50:00+01:00")
-    assert milk_bought.every_days == 10.5
-    assert milk_bought.due(now) is False
-    assert milk_bought.due(now + timedelta(days=5)) is True
-    pasta_bought = deliveries.purchases("s1000002")
-    assert (pasta_bought.times, pasta_bought.every_days) == (1, None)
-    assert pasta_bought.due(now) is False
-    assert deliveries.purchases("s9999999") is None
+    assert deliveries.last_purchase("s1000001") == datetime.fromisoformat(
+        "2026-12-24T19:50:00+01:00"
+    )
+    # Its second order was cancelled: d2 did not bring it.
+    assert deliveries.last_purchase("s1000002") == datetime.fromisoformat(
+        "2026-12-03T19:50:00+01:00"
+    )
+    assert deliveries.last_purchase("s9999999") is None
     assert sorted(client.asked) == ["detail d1", "detail d2", "detail d3"]
 
     # Read once each.
@@ -331,7 +328,7 @@ async def test_a_detail_refused_or_cut_short(
 
     # The refused one is not asked again; the other one is, once.
     assert client.asked == ["detail d2", "detail d1", "detail d1"]
-    assert deliveries.purchases("s1").times == 1
+    assert deliveries.last_purchase("s1") is not None
 
 
 # Entities

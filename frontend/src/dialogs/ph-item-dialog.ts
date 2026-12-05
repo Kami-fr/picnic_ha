@@ -6,6 +6,7 @@ import { details, icon, kindChip, photo, promotionChip, stockChip } from "../com
 import "../components/ph-dialog";
 import type { Context } from "../context";
 import { taken } from "../services/list";
+import { counted } from "../services/localize";
 import { sharedStyles } from "../styles";
 import type { Item, Product } from "../types";
 
@@ -66,6 +67,10 @@ export class PhItemDialog extends LitElement {
         border-radius: 24px;
       }
 
+      .last {
+        margin-top: 12px;
+      }
+
       .actions {
         display: flex;
         justify-content: space-between;
@@ -78,6 +83,26 @@ export class PhItemDialog extends LitElement {
       }
     `,
   ];
+
+  /** When it last came: the date, and how long ago. */
+  private renderLastPurchase() {
+    const { format, localize } = this.ctx;
+    const last = this.item.last_purchase;
+
+    if (last === null) {
+      return nothing;
+    }
+
+    const days = Math.max(0, format.daysSince(last));
+
+    return html`<div class="muted last">
+      ${days === 0
+        ? localize("last_purchase_today")
+        : counted(localize, format.language, "last_purchase", days, {
+            date: format.shortDate(last),
+          })}
+    </div>`;
+  }
 
   protected render() {
     const { format, localize } = this.ctx;
@@ -95,6 +120,7 @@ export class PhItemDialog extends LitElement {
             ${kindChip(product, this.ctx)}
           </div>
         </div>
+        ${this.renderLastPurchase()}
         ${this.item.swap
           ? html`<div class="muted">
                 ${localize("instead_of", { name: this.item.product.name })}

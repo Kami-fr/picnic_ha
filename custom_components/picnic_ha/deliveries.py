@@ -7,7 +7,7 @@ driver on the way, delivered, cancelled. What was told is saved, so that a
 restart tells nothing twice; the very first reading only takes note.
 
 What each delivery brought is read once, from its detail, for the history of
-the usual products: when they were last bought, and how often.
+the usual products: when they were last bought.
 """
 
 from __future__ import annotations
@@ -62,24 +62,6 @@ class Step:
 
     kind: str
     delivery: DeliverySummary
-
-
-@dataclass(frozen=True)
-class Purchases:
-    """When a product came, according to the deliveries of the last year."""
-
-    last: datetime
-    #: How many deliveries brought it.
-    times: int
-    #: Days between two of them, on average; unknown with a single one.
-    every_days: float | None
-
-    def due(self, now: datetime) -> bool:
-        """Return whether the usual time between two purchases has gone by."""
-
-        return self.every_days is not None and now - self.last >= timedelta(
-            days=self.every_days
-        )
 
 
 class Deliveries:
@@ -194,21 +176,23 @@ class Deliveries:
         ]
         return max(done, key=lambda delivery: delivery.delivered_at, default=None)
 
-    def purchases(self, product_id: str) -> Purchases | None:
-        """Return when a product came, over the last year."""
+    def last_purchase(self, product_id: str) -> datetime | None:
+        """Return when a product last came, over the last year."""
 
-        dates = sorted(
-            at
-            for brought in self._brought.values()
-            if brought["products"].get(product_id)
-            and (at := dt_util.parse_datetime(brought["at"])) is not None
+        return max(
+            (
+                at
+                for brought in self._brought.values()
+                if brought["products"].get(product_id)
+                and (at := dt_util.parse_datetime(brought["at"])) is not None
+            ),
+            default=None,
         )
-        if not dates:
-            return None
-        every = None
-        if len(dates) > 1:
-            every = (dates[-1] - dates[0]).total_seconds() / 86400 / (len(dates) - 1)
-        return Purchases(dates[-1], len(dates), every)
+
+    def is_on_the_way(self, delivery_id: str) -> bool:
+        """Return whether Picnic said the driver is on the way."""
+
+        return bool(self._told.get(delivery_id, {}).get("on_the_way"))
 
     def is_close(self, now: datetime) -> bool:
         """Return whether a delivery is near enough to be followed closely."""

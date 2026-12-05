@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from datetime import datetime
 import json
 import logging
 from pathlib import Path
@@ -22,7 +23,15 @@ from custom_components.picnic_ha.models import Cart
 from custom_components.picnic_ha.usual import UsualProduct
 from custom_components.picnic_ha.websocket import async_setup_websocket
 
-from .conftest import cart_answer, make_account, make_entry, product
+from .conftest import (
+    article,
+    cart_answer,
+    delivery_answer,
+    delivery_detail,
+    make_account,
+    make_entry,
+    product,
+)
 
 
 class Panel:
@@ -340,3 +349,36 @@ async def test_no_switch_in_a_shop_that_is_not_french(
     await panel.send("subscribe")
 
     assert panel.states()[0]["vegetarian"] is None
+
+
+async def test_orders_and_last_purchases(
+    panel: Panel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "custom_components.picnic_ha.deliveries.dt_util.utcnow",
+        lambda: datetime.fromisoformat("2026-12-05T12:00:00+01:00"),
+    )
+    client = panel.account.client
+    client.deliveries = [
+        delivery_answer("d2", "CURRENT", 10, arrival=("20:10", "20:30")),
+        delivery_answer("d1", "COMPLETED", 3, delivered=("20:01", "20:05")),
+    ]
+    client.details = {"d1": delivery_detail([article("s1", "Café moulu", 429, 1)])}
+    await panel.send("subscribe")
+    assert panel.states()[-1]["orders"] == []
+    assert panel.states()[-1]["items"][0]["last_purchase"] is None
+
+    await panel.account.deliveries.async_read()
+
+    state = panel.states()[-1]
+    assert state["orders"] == [
+        {
+            "id": "d2",
+            "start": "2026-12-10T19:50:00+01:00",
+            "end": "2026-12-10T21:40:00+01:00",
+            "arrival_start": "2026-12-10T20:10:00+01:00",
+            "arrival_end": "2026-12-10T20:30:00+01:00",
+            "on_the_way": False,
+        }
+    ]
+    assert state["items"][0]["last_purchase"] == "2026-12-03T20:01:00+01:00"
