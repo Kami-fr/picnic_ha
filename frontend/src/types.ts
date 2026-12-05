@@ -168,6 +168,8 @@ export interface State {
   /** What was found since, for products that are on the screen already. */
   found: Record<string, Kind>;
   hiding: Hiding;
+  /** The integration's version Home Assistant loaded (manifest). */
+  version: string;
   /** Where products stand, read since, for those on the screen already. */
   places: Record<string, [string, string]>;
 }

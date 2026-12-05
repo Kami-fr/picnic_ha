@@ -46,7 +46,7 @@ const We = (e) => new Pe(typeof e == "string" ? e : e + "", void 0, Ft), x = (e,
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: Xe, defineProperty: Ye, getOwnPropertyDescriptor: Ge, getOwnPropertyNames: Je, getOwnPropertySymbols: Qe, getPrototypeOf: ti } = Object, Ct = globalThis, ae = Ct.trustedTypes, ei = ae ? ae.emptyScript : "", ii = Ct.reactiveElementPolyfillSupport, at = (e, t) => e, yt = { toAttribute(e, t) {
+const { is: Xe, defineProperty: Ye, getOwnPropertyDescriptor: Ge, getOwnPropertyNames: Je, getOwnPropertySymbols: Qe, getPrototypeOf: ti } = Object, zt = globalThis, ae = zt.trustedTypes, ei = ae ? ae.emptyScript : "", ii = zt.reactiveElementPolyfillSupport, at = (e, t) => e, yt = { toAttribute(e, t) {
   switch (t) {
     case Boolean:
       e = e ? ei : null;
@@ -75,7 +75,7 @@ const { is: Xe, defineProperty: Ye, getOwnPropertyDescriptor: Ge, getOwnProperty
   }
   return i;
 } }, Zt = (e, t) => !Xe(e, t), le = { attribute: !0, type: String, converter: yt, reflect: !1, useDefault: !1, hasChanged: Zt };
-Symbol.metadata ??= Symbol("metadata"), Ct.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+Symbol.metadata ??= Symbol("metadata"), zt.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
 let K = class extends HTMLElement {
   static addInitializer(t) {
     this._$Ei(), (this.l ??= []).push(t);
@@ -257,15 +257,15 @@ let K = class extends HTMLElement {
   firstUpdated(t) {
   }
 };
-K.elementStyles = [], K.shadowRootOptions = { mode: "open" }, K[at("elementProperties")] = /* @__PURE__ */ new Map(), K[at("finalized")] = /* @__PURE__ */ new Map(), ii?.({ ReactiveElement: K }), (Ct.reactiveElementVersions ??= []).push("2.1.2");
+K.elementStyles = [], K.shadowRootOptions = { mode: "open" }, K[at("elementProperties")] = /* @__PURE__ */ new Map(), K[at("finalized")] = /* @__PURE__ */ new Map(), ii?.({ ReactiveElement: K }), (zt.reactiveElementVersions ??= []).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Wt = globalThis, de = (e) => e, wt = Wt.trustedTypes, ce = wt ? wt.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, Se = "$lit$", O = `lit$${Math.random().toFixed(9).slice(2)}$`, Ce = "?" + O, si = `<${Ce}>`, N = document, ct = () => N.createComment(""), ht = (e) => e === null || typeof e != "object" && typeof e != "function", Kt = Array.isArray, ni = (e) => Kt(e) || typeof e?.[Symbol.iterator] == "function", Rt = `[ 	
+const Wt = globalThis, de = (e) => e, wt = Wt.trustedTypes, ce = wt ? wt.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, Se = "$lit$", O = `lit$${Math.random().toFixed(9).slice(2)}$`, ze = "?" + O, si = `<${ze}>`, N = document, ct = () => N.createComment(""), ht = (e) => e === null || typeof e != "object" && typeof e != "function", Kt = Array.isArray, ni = (e) => Kt(e) || typeof e?.[Symbol.iterator] == "function", Rt = `[ 	
 \f\r]`, nt = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, he = /-->/g, pe = />/g, R = RegExp(`>|${Rt}(?:([^\\s"'>=/]+)(${Rt}*=${Rt}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), ue = /'/g, me = /"/g, ze = /^(?:script|style|textarea|title)$/i, Le = (e) => (t, ...i) => ({ _$litType$: e, strings: t, values: i }), a = Le(1), ri = Le(2), V = Symbol.for("lit-noChange"), c = Symbol.for("lit-nothing"), fe = /* @__PURE__ */ new WeakMap(), U = N.createTreeWalker(N, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), ue = /'/g, me = /"/g, Ce = /^(?:script|style|textarea|title)$/i, Le = (e) => (t, ...i) => ({ _$litType$: e, strings: t, values: i }), a = Le(1), ri = Le(2), V = Symbol.for("lit-noChange"), c = Symbol.for("lit-nothing"), fe = /* @__PURE__ */ new WeakMap(), U = N.createTreeWalker(N, 129);
 function Oe(e, t) {
   if (!Kt(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return ce !== void 0 ? ce.createHTML(t) : t;
@@ -276,7 +276,7 @@ const oi = (e, t) => {
   for (let l = 0; l < i; l++) {
     const d = e[l];
     let p, m, h = -1, v = 0;
-    for (; v < d.length && (o.lastIndex = v, m = o.exec(d), m !== null); ) v = o.lastIndex, o === nt ? m[1] === "!--" ? o = he : m[1] !== void 0 ? o = pe : m[2] !== void 0 ? (ze.test(m[2]) && (s = RegExp("</" + m[2], "g")), o = R) : m[3] !== void 0 && (o = R) : o === R ? m[0] === ">" ? (o = s ?? nt, h = -1) : m[1] === void 0 ? h = -2 : (h = o.lastIndex - m[2].length, p = m[1], o = m[3] === void 0 ? R : m[3] === '"' ? me : ue) : o === me || o === ue ? o = R : o === he || o === pe ? o = nt : (o = R, s = void 0);
+    for (; v < d.length && (o.lastIndex = v, m = o.exec(d), m !== null); ) v = o.lastIndex, o === nt ? m[1] === "!--" ? o = he : m[1] !== void 0 ? o = pe : m[2] !== void 0 ? (Ce.test(m[2]) && (s = RegExp("</" + m[2], "g")), o = R) : m[3] !== void 0 && (o = R) : o === R ? m[0] === ">" ? (o = s ?? nt, h = -1) : m[1] === void 0 ? h = -2 : (h = o.lastIndex - m[2].length, p = m[1], o = m[3] === void 0 ? R : m[3] === '"' ? me : ue) : o === me || o === ue ? o = R : o === he || o === pe ? o = nt : (o = R, s = void 0);
     const g = o === R && e[l + 1].startsWith("/>") ? " " : "";
     r += o === nt ? d + si : h >= 0 ? (n.push(p), d.slice(0, h) + Se + d.slice(h) + O + g) : d + O + (h === -2 ? l : g);
   }
@@ -296,9 +296,9 @@ class pt {
       if (s.nodeType === 1) {
         if (s.hasAttributes()) for (const h of s.getAttributeNames()) if (h.endsWith(Se)) {
           const v = m[o++], g = s.getAttribute(h).split(O), _ = /([.?@])?(.*)/.exec(v);
-          d.push({ type: 1, index: r, name: _[2], strings: g, ctor: _[1] === "." ? li : _[1] === "?" ? di : _[1] === "@" ? ci : zt }), s.removeAttribute(h);
+          d.push({ type: 1, index: r, name: _[2], strings: g, ctor: _[1] === "." ? li : _[1] === "?" ? di : _[1] === "@" ? ci : Ct }), s.removeAttribute(h);
         } else h.startsWith(O) && (d.push({ type: 6, index: r }), s.removeAttribute(h));
-        if (ze.test(s.tagName)) {
+        if (Ce.test(s.tagName)) {
           const h = s.textContent.split(O), v = h.length - 1;
           if (v > 0) {
             s.textContent = wt ? wt.emptyScript : "";
@@ -306,7 +306,7 @@ class pt {
             s.append(h[v], ct());
           }
         }
-      } else if (s.nodeType === 8) if (s.data === Ce) d.push({ type: 2, index: r });
+      } else if (s.nodeType === 8) if (s.data === ze) d.push({ type: 2, index: r });
       else {
         let h = -1;
         for (; (h = s.data.indexOf(O, h + 1)) !== -1; ) d.push({ type: 7, index: r }), h += O.length - 1;
@@ -412,7 +412,7 @@ class tt {
     this._$AM === void 0 && (this._$Cv = t, this._$AP?.(t));
   }
 }
-class zt {
+class Ct {
   get tagName() {
     return this.element.tagName;
   }
@@ -437,7 +437,7 @@ class zt {
     t === c ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, t ?? "");
   }
 }
-class li extends zt {
+class li extends Ct {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -445,7 +445,7 @@ class li extends zt {
     this.element[this.name] = t === c ? void 0 : t;
   }
 }
-class di extends zt {
+class di extends Ct {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -453,7 +453,7 @@ class di extends zt {
     this.element.toggleAttribute(this.name, !!t && t !== c);
   }
 }
-class ci extends zt {
+class ci extends Ct {
   constructor(t, i, n, s, r) {
     super(t, i, n, s, r), this.type = 5;
   }
@@ -743,6 +743,7 @@ const Qt = {
   variant_for: "Variant of {name}",
   formats: "Other sizes at Picnic",
   similar: "Similar products",
+  reload: "{version} installed: reload the page",
   format_add: "Take as a variant",
   photos: "Pictures",
   photo_open: "Enlarge the picture",
@@ -844,7 +845,7 @@ const Qt = {
   error_not_loaded: "The Picnic account is not connected. Check the integration's page.",
   error_unknown_product: "This product is not known any more. Search for it again.",
   error_other: "Something unexpected happened. Try again in a moment."
-}, Ci = {
+}, zi = {
   my_list: "Ma liste",
   promotions: "Promos",
   new_products: "Nouveau",
@@ -888,6 +889,7 @@ const Qt = {
   variant_for: "Variante de {name}",
   formats: "Autres formats chez Picnic",
   similar: "Produits similaires",
+  reload: "{version} installée : rechargez la page",
   format_add: "Prendre comme variante",
   photos: "Photos",
   photo_open: "Agrandir la photo",
@@ -989,9 +991,9 @@ const Qt = {
   error_not_loaded: "Le compte Picnic n'est pas connecté. Voyez la page de l'intégration.",
   error_unknown_product: "Ce produit n'est plus connu. Cherchez-le de nouveau.",
   error_other: "Un imprévu est survenu. Réessayez dans un instant."
-}, zi = { en: Qt, fr: Ci };
+}, Ci = { en: Qt, fr: zi };
 function ve(e) {
-  const t = zi[e.split("-")[0].toLowerCase()] ?? Qt;
+  const t = Ci[e.split("-")[0].toLowerCase()] ?? Qt;
   return (i, n = {}) => t[i].replace(/\{(\w+)\}/g, (s, r) => String(n[r] ?? s));
 }
 function lt(e, t, i, n, s = {}) {
@@ -1024,7 +1026,7 @@ function E(e, t) {
     </div>
     ${i ? a`<div class="muted">${i}</div>` : c}`;
 }
-function C(e, t) {
+function z(e, t) {
   const i = e.promotion === null ? null : t.promotion(e);
   return i === null ? c : a`<span class="chip">${i}</span>`;
 }
@@ -1560,7 +1562,7 @@ let ft = class extends b {
         <div class="grow">
           <div class="name two">${t > 1 ? `${t} × ` : ""}${e.name}</div>
           <div class="muted">${r.join(" · ")}</div>
-          ${C(e, n)}
+          ${z(e, n)}
         </div>
         <div class="sum">
           <div class="name">${n.money(Ee(e, t))}</div>
@@ -2034,7 +2036,7 @@ let B = class extends b {
           ${A(s.image_url, "large")}
           <div class="grow">
             <div class="name two">${s.name}</div>
-            ${E(s, t)} ${C(s, t)}
+            ${E(s, t)} ${z(s, t)}
             ${Re(s, i)} ${M(s, i)}
             ${I(s, this.ctx)} ${te(s, this.ctx)}
           </div>
@@ -2376,7 +2378,7 @@ let Z = class extends b {
           <div class="grow">
             <div class="name two">${i.name}</div>
             ${E(i, e)}
-            ${C(i, e)} ${M(i, t)}
+            ${z(i, e)} ${M(i, t)}
             ${I(i, this.ctx)}
           </div>
           <button
@@ -2425,7 +2427,7 @@ let Z = class extends b {
         ${A(d.image_url)}
         <div class="grow">
           <div class="name two">${d.name}</div>
-          ${E(d, i)} ${C(d, i)}
+          ${E(d, i)} ${z(d, i)}
           ${M(d, n)}
         </div>
         ${p}
@@ -2633,7 +2635,7 @@ let T = class extends b {
           <div class="grow">
             <div class="name two">${s.name}</div>
             ${E(s, t)}
-            ${C(s, t)} ${Re(s, i)}
+            ${z(s, t)} ${Re(s, i)}
             ${M(s, i)} ${I(s, this.ctx)}
             ${te(s, this.ctx)}
           </div>
@@ -3033,21 +3035,21 @@ const xe = (e, t, i) => {
     else if (l[h] === o[_]) d[_] = H(s[h], r[_]), rt(e, d[_ + 1], s[h]), h++, _--;
     else if (l[v] === o[g]) d[g] = H(s[v], r[g]), rt(e, s[h], s[v]), v--, g++;
     else if (p === void 0 && (p = xe(o, g, _), m = xe(l, h, v)), p.has(l[h])) if (p.has(l[v])) {
-      const z = m.get(o[g]), qt = z !== void 0 ? s[z] : null;
+      const C = m.get(o[g]), qt = C !== void 0 ? s[C] : null;
       if (qt === null) {
         const ne = rt(e, s[h]);
         H(ne, r[g]), d[g] = ne;
-      } else d[g] = H(qt, r[g]), rt(e, s[h], qt), s[z] = null;
+      } else d[g] = H(qt, r[g]), rt(e, s[h], qt), s[C] = null;
       g++;
     } else Ut(s[v]), v--;
     else Ut(s[h]), h++;
     for (; g <= _; ) {
-      const z = rt(e, d[_ + 1]);
-      H(z, r[g]), d[g++] = z;
+      const C = rt(e, d[_ + 1]);
+      H(C, r[g]), d[g++] = C;
     }
     for (; h <= v; ) {
-      const z = s[h++];
-      z !== null && Ut(z);
+      const C = s[h++];
+      C !== null && Ut(C);
     }
     return this.ut = o, es(e, d), V;
   }
@@ -3068,7 +3070,7 @@ let P = class extends b {
         ${A(e.image_url)}
         <div class="grow">
           <div class="name two">${e.name}</div>
-          ${E(e, i)} ${C(e, i)}
+          ${E(e, i)} ${z(e, i)}
           ${M(e, n)} ${I(e, this.ctx)}
           ${te(e, this.ctx)}
         </div>
@@ -3540,7 +3542,7 @@ let St = class extends b {
             ${A(r.image_url)}
             <div class="grow">
               <div class="name">${e.name}</div>
-              ${E(r, i)} ${C(r, i)}
+              ${E(r, i)} ${z(r, i)}
               ${e.out_of_stock ? M(r, n) : this.renderSwap(e)}
               ${I(r, this.ctx)}
             </div>
@@ -3581,7 +3583,7 @@ let St = class extends b {
             <div class="grow">
               <div class="name one-line">${yi(l, p)}</div>
               <div class="muted one-line">${h.filter(Boolean).join(" · ")}</div>
-              ${C(l, n)}
+              ${z(l, n)}
             </div>
             ${v ? a`<span class="difference">${v}</span>` : c}
           </button>`;
@@ -3883,7 +3885,7 @@ let J = class extends b {
         ${A(s.image_url)}
         <div class="grow">
           <div class="name">${e.name}</div>
-          ${E(s, i)} ${C(s, i)}
+          ${E(s, i)} ${z(s, i)}
           ${M(s, n)} ${I(s, this.ctx)}
         </div>
         <ph-stepper
@@ -3904,7 +3906,7 @@ let J = class extends b {
         <div class="grow">
           <div class="name">${r.name}</div>
           <div class="muted one-line">${i("instead_of", { name: e.name })}</div>
-          ${C(r, t)}
+          ${z(r, t)}
         </div>
         <button
           class="button soft"
@@ -4227,8 +4229,19 @@ let k = class extends b {
           ${this.localize("hidden_aisles")}
           <div class="muted one-line">${this.hiddenSummary()}</div>
         </button>
+        ${this.renderVersion()}
       </div>
     `;
+  }
+  /** The panel's version; when it is older than the integration, the page wants a reload. */
+  renderVersion() {
+    const e = this.data.version;
+    return a`<div class="version">
+      Picnic HA ${"0.1.1"}
+      ${e && e !== "0.1.1" ? a`<button @click=${() => location.reload()}>
+            ${this.localize("reload", { version: e })}
+          </button>` : c}
+    </div>`;
   }
   /** "Vins, bières & apéritif, Bébé, Tic Tac" */
   hiddenSummary() {
@@ -4453,6 +4466,21 @@ k.styles = [
         display: flex;
         align-items: center;
         gap: 12px;
+      }
+
+      .version {
+        margin-top: 6px;
+        padding: 10px 12px 4px;
+        border-top: 1px solid var(--ph-divider);
+        font-size: 12px;
+        color: var(--ph-muted);
+      }
+
+      .menu .version button {
+        min-height: 40px;
+        padding: 0;
+        font-size: 13px;
+        color: var(--ph-primary);
       }
 
       main {

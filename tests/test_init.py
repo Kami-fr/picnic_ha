@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -81,6 +82,10 @@ async def test_a_rate_limit_at_start_is_not_tried_again(
     for stop in entry.stops:
         stop()
     assert entry.runtime_data.cart is None
+    manifest = json.loads(
+        (Path(picnic_ha.__file__).parent / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert entry.runtime_data.version == manifest["version"]
 
 
 @pytest.mark.parametrize(

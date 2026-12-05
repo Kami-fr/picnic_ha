@@ -181,6 +181,21 @@ export class PicnicHaPanel extends LitElement {
         gap: 12px;
       }
 
+      .version {
+        margin-top: 6px;
+        padding: 10px 12px 4px;
+        border-top: 1px solid var(--ph-divider);
+        font-size: 12px;
+        color: var(--ph-muted);
+      }
+
+      .menu .version button {
+        min-height: 40px;
+        padding: 0;
+        font-size: 13px;
+        color: var(--ph-primary);
+      }
+
       main {
         flex: 1;
         width: 100%;
@@ -579,8 +594,23 @@ export class PicnicHaPanel extends LitElement {
           ${this.localize("hidden_aisles")}
           <div class="muted one-line">${this.hiddenSummary()}</div>
         </button>
+        ${this.renderVersion()}
       </div>
     `;
+  }
+
+  /** The panel's version; when it is older than the integration, the page wants a reload. */
+  private renderVersion() {
+    const installed = this.data!.version;
+
+    return html`<div class="version">
+      Picnic HA ${__VERSION__}
+      ${installed && installed !== __VERSION__
+        ? html`<button @click=${() => location.reload()}>
+            ${this.localize("reload", { version: installed })}
+          </button>`
+        : nothing}
+    </div>`;
   }
 
   /** "Vins, bières & apéritif, Bébé, Tic Tac" */

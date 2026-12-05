@@ -235,6 +235,7 @@ describe("the slot", () => {
       vegetarian: false,
       found: {},
       hiding: { aisles: [], sections: [], words: [] },
+      version: "0.1.1",
       places: {},
       orders: [],
       cart: {
@@ -268,6 +269,7 @@ describe("the vegetarian mode", () => {
     vegetarian,
     found: { pizza: "fish" },
     hiding: { aisles: [], sections: [], words: [] },
+      version: "0.1.1",
     places: {},
   });
 
@@ -314,6 +316,7 @@ describe("hidden aisles, sections and words", () => {
       words: ["Tic Tac"],
     },
     places: { "Capsules lungo": ["582", "6100"] },
+    version: "0.1.1",
     ...more,
   });
 

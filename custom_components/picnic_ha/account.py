@@ -98,6 +98,8 @@ class Account:
     ) -> None:
         """Prepare the account; nothing is read before `async_load`."""
 
+        #: The integration's version Home Assistant loaded, from its manifest.
+        self.version = ""
         self.client = client
         self.items: list[UsualProduct] = []
         self.aisles: list[Aisle] = []

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_COUNTRY_CODE
 from homeassistant.core import HomeAssistant, callback
@@ -69,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) -> 
         raise ConfigEntryNotReady(str(err)) from err
 
     account = Account(hass, entry, client)
+    account.version = await hass.async_add_executor_job(_version)
     await account.async_load()
     entry.runtime_data = account
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -108,3 +112,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: PicnicHaConfigEntry) ->
     _leave_panel(hass, entry)
     client = PicnicClient(async_get_clientsession(hass), entry.data[CONF_COUNTRY_CODE])
     await Account(hass, entry, client).async_remove()
+
+
+def _version() -> str:
+    """Return the version of the manifest beside this file."""
+
+    manifest = Path(__file__).with_name("manifest.json").read_text(encoding="utf-8")
+    return str(json.loads(manifest)["version"])

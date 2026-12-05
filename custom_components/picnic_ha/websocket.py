@@ -330,6 +330,8 @@ def state(account: Account) -> Message:
         }
         if account.hiding.hides_places
         else {},
+        # The panel compares it with its own: a panel kept in cache asks for a reload.
+        "version": account.version,
     }
 
 
