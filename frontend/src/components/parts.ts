@@ -32,12 +32,15 @@ export function price(product: Product, format: Formatter): TemplateResult {
 
 /** "250 g · 4,29 €" */
 export function details(product: Product, format: Formatter): TemplateResult {
+  const unit = format.unitPrice(product);
+
   // Wraps rather than cuts: the price is at the end, and it is what matters.
   return html`<div class="muted">
-    ${product.unit_quantity ? `${product.unit_quantity} · ` : nothing}<span class="price"
-      >${price(product, format)}</span
-    >
-  </div>`;
+      ${product.unit_quantity ? `${product.unit_quantity} · ` : nothing}<span class="price"
+        >${price(product, format)}</span
+      >
+    </div>
+    ${unit ? html`<div class="muted">${unit}</div>` : nothing}`;
 }
 
 export function promotionChip(

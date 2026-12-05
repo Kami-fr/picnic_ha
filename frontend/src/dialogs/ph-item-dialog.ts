@@ -134,7 +134,6 @@ export class PhItemDialog extends LitElement {
           <div class="grow">
             <div class="name two">${product.name}</div>
             ${details(product, format)}
-            <div class="muted">${format.unitPrice(product)}</div>
             ${promotionChip(product, format)} ${stockChip(product, localize)}
             ${kindChip(product, this.ctx)}
           </div>
@@ -193,12 +192,8 @@ export class PhItemDialog extends LitElement {
         ${photo(product.image_url)}
         <div class="grow">
           <div class="name two">${product.name}</div>
-          <div class="muted">
-            ${[product.unit_quantity, format.money(product.price), format.unitPrice(product)]
-              .filter(Boolean)
-              .join(" · ")}
-          </div>
-          ${promotionChip(product, format)} ${stockChip(product, localize)}
+          ${details(product, format)} ${promotionChip(product, format)}
+          ${stockChip(product, localize)}
         </div>
         ${action}
       </div>

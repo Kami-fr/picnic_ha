@@ -7,6 +7,7 @@ import {
   byAisle,
   chosenSlot,
   cheaperOnPromotion,
+  choiceLabel,
   choices,
   grouped,
   hasWords,
@@ -370,6 +371,31 @@ describe("variants and sizes", () => {
     const other = product("Comté", 300);
 
     expect(grouped([big, other, small])).toEqual([[small, big], [other]]);
+  });
+
+  it("names a choice by what tells it apart", () => {
+    const small = product("Entremont emmental râpé", 179, { unit_quantity: "160 g" });
+    const big = product("Entremont emmental râpé", 849, { unit_quantity: "750 g", id: "big" });
+    const other = product("Président emmental râpé", 205, { unit_quantity: "200 g", id: "p" });
+    const sizes = [small, big, other];
+
+    expect(sizes.map((one) => choiceLabel(one, sizes))).toEqual([
+      "Entremont · 160 g",
+      "Entremont · 750 g",
+      "Président · 200 g",
+    ]);
+
+    const coco = product("Pâturages yaourts onctueux coco", 229, { unit_quantity: "8 x 125 g" });
+    const fraise = product("Pâturages yaourts onctueux fraise", 199, {
+      unit_quantity: "8 x 125 g",
+      id: "f",
+    });
+
+    expect([coco, fraise].map((one) => choiceLabel(one, [coco, fraise]))).toEqual([
+      "Coco",
+      "Fraise",
+    ]);
+    expect(choiceLabel(small, [small, big])).toBe("160 g");
   });
 
   it("puts an item's choices the cheapest per unit first", () => {

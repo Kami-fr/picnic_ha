@@ -5,9 +5,9 @@ import { repeat } from "lit/directives/repeat.js";
 import { details, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { byAisle, choices, stepped, taken } from "../services/list";
+import { byAisle, choiceLabel, choices, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
-import type { Equivalent, Item } from "../types";
+import type { Equivalent, Item, Product } from "../types";
 
 /** The usual products, aisle by aisle, with the cheaper ones right under. */
 @customElement("ph-list-view")
@@ -114,6 +114,12 @@ export class PhListView extends LitElement {
         font-size: 13px;
       }
 
+      .variant .difference {
+        flex: none;
+        font-size: 13px;
+        color: var(--ph-muted);
+      }
+
       .radio {
         width: 20px;
         height: 20px;
@@ -214,9 +220,10 @@ export class PhListView extends LitElement {
 
     return html`
       <div class="variants" role="radiogroup" aria-label=${localize("variants_of", { name: item.name })}>
-        ${choices(item).map((product) => {
+        ${choices(item).map((product, _, all) => {
           const chosen = product.id === id;
-          const amount = [product.unit_quantity, format.money(product.price), format.unitPrice(product)];
+          const amount = [format.money(product.price), format.unitPrice(product)];
+          const difference = chosen ? null : this.difference(product, item.product);
 
           return html`<button
             class="variant"
@@ -228,16 +235,28 @@ export class PhListView extends LitElement {
             <span class="radio"></span>
             ${photo(product.image_url, "small")}
             <div class="grow">
-              ${product.name === item.product.name
-                ? nothing
-                : html`<div class="name one-line">${product.name}</div>`}
+              <div class="name one-line">${choiceLabel(product, all)}</div>
               <div class="muted one-line">${amount.filter(Boolean).join(" · ")}</div>
+              ${promotionChip(product, format)}
             </div>
-            ${promotionChip(product, format)}
+            ${difference ? html`<span class="difference">${difference}</span>` : nothing}
           </button>`;
         })}
       </div>
     `;
+  }
+
+  /** "+0,60 €" or "−0,30 €" against what is bought now; nothing when one price is not known. */
+  private difference(product: Product, now: Product): string | null {
+    const { format } = this.ctx;
+
+    if (product.price === null || now.price === null || product.price === now.price) {
+      return null;
+    }
+
+    return product.price > now.price
+      ? `+${format.money(product.price - now.price)}`
+      : format.less(now.price - product.price);
   }
 
   /** Out of stock: a variant or a substitute is taken at once, the closest one is to be confirmed. */

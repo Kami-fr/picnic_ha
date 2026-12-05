@@ -36,6 +36,8 @@ describe("the texts of a sheet", () => {
       quantity: 2,
       unit_quantity: "1 L",
       image_url: null,
+      unit_price: 1.09,
+      unit: "l",
     });
 
     expect([product.id, product.name, product.price, product.unit_quantity]).toEqual([

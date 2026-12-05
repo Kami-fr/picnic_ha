@@ -210,6 +210,33 @@ export function grouped(products: Product[]): Product[][] {
   );
 }
 
+/**
+ * What tells a choice apart from the others: the words of its name the others do
+ * not all have, and its size when the sizes differ. "Président · 200 g", "Coco".
+ */
+export function choiceLabel(product: Product, all: Product[]): string {
+  const key = (word: string) => words(word).trim();
+  const common = new Set(
+    product.name
+      .split(/\s+/)
+      .map(key)
+      .filter((word) => all.every((other) => words(other.name).includes(` ${word} `))),
+  );
+  const own = product.name
+    .split(/\s+/)
+    .filter((word) => key(word) && !common.has(key(word)))
+    .join(" ");
+  const sizes = new Set(all.map((other) => other.unit_quantity));
+  const label = [
+    own.charAt(0).toUpperCase() + own.slice(1),
+    !own || sizes.size > 1 ? product.unit_quantity : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return label || product.name;
+}
+
 /** An item's product and its variants, the cheapest per unit first. */
 export function choices(item: Item): Product[] {
   return [item.product, ...item.variants].sort(

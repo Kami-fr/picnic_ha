@@ -137,7 +137,6 @@ export class PhProductDialog extends LitElement {
           <div class="grow">
             <div class="name two">${product.name}</div>
             ${details(product, format)}
-            <div class="muted">${format.unitPrice(product)}</div>
             ${promotionChip(product, format)} ${newChip(product, localize)}
             ${stockChip(product, localize)} ${kindChip(product, this.ctx)}
             ${hiddenChip(product, this.ctx)}

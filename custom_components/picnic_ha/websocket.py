@@ -446,6 +446,14 @@ def _item(account: Account, item: UsualProduct) -> Message:
     }
 
 
+def _unit_price(product: Product | None) -> Message:
+    """Return the price per kilo of a product of the cart, when it was read."""
+
+    if product is None:
+        return {"unit_price": None, "unit": None}
+    return {"unit_price": product.unit_price, "unit": product.unit}
+
+
 def _equivalent(account: Account, equivalent: Equivalent) -> Message:
     return {
         "product": describe(account, equivalent.product),
@@ -470,6 +478,7 @@ def _describe_cart(account: Account, cart: Cart) -> Message:
                 "quantity": article.quantity or 1,
                 "unit_quantity": article.unit_quantity,
                 "image_url": _image(account, article.image_id),
+                **_unit_price(account.product(article.id)),
             }
             for article in cart.articles
         ],

@@ -38,6 +38,9 @@ export class PhSubstituteDialog extends LitElement {
 
   @state() private family?: Product[];
 
+  /** Picnic's similar products, from the sheet of the item's product. */
+  @state() private similar: Product[] = [];
+
   @state() private found?: Product[];
 
   /** Also what the vegetarian mode and the hidden aisles put aside, in their own sections. */
@@ -67,6 +70,9 @@ export class PhSubstituteDialog extends LitElement {
   protected firstUpdated(): void {
     void this.ctx.run("candidates", async () => {
       this.family = await this.ctx.api.candidates(this.item.product_id);
+    });
+    void this.ctx.run("similar", async () => {
+      this.similar = (await this.ctx.api.sheet(this.item.product_id)).alternatives;
     });
   }
 
@@ -101,7 +107,8 @@ export class PhSubstituteDialog extends LitElement {
 
   private renderProducts() {
     const { busy, localize } = this.ctx;
-    const products = this.found ?? this.family;
+    const formats = this.variant ? this.item.formats : [];
+    const products = this.found ?? [...formats, ...this.similar, ...(this.family ?? [])];
 
     if (busy.has("substitutes") || busy.has("candidates")) {
       return html`<div class="empty">${localize("loading")}</div>`;
@@ -111,7 +118,10 @@ export class PhSubstituteDialog extends LitElement {
       this.item.product_id,
       ...(this.variant ? this.item.variants : this.item.substitutes).map((product) => product.id),
     ]);
-    const others = (products ?? []).filter((product) => !known.has(product.id));
+    const others = products.filter(
+      (product, index) =>
+        !known.has(product.id) && products.findIndex((one) => one.id === product.id) === index,
+    );
     const found = sorted(others, this.ctx.state);
     const { shown } = found;
 
@@ -122,15 +132,38 @@ export class PhSubstituteDialog extends LitElement {
     }
 
     return html`
-      ${this.found || !shown.length ? nothing : html`<div class="section">${localize("same_family")}</div>`}
-      ${repeat(
-        shown,
-        (product) => product.id,
-        (product) => this.renderProduct(product),
-      )}
+      ${this.found
+        ? repeat(shown, (product) => product.id, this.renderProduct)
+        : this.renderSections(shown, formats)}
       ${hiddenLine(found, this.showAll, this.ctx, this.toggle)}
       ${hiddenSections(found, this.showAll, this.ctx, this.renderProduct)}
     `;
+  }
+
+  /** What is proposed, by where it comes from: other sizes, Picnic's similar products, the same family. */
+  private renderSections(shown: Product[], formats: Product[]) {
+    const { localize } = this.ctx;
+    const ids = (list: Product[]) => new Set(list.map((product) => product.id));
+    const sizes = ids(formats);
+    const similar = ids(this.similar);
+    const sections: [string, Product[]][] = [
+      [localize("formats"), shown.filter((product) => sizes.has(product.id))],
+      [
+        localize("similar"),
+        shown.filter((product) => !sizes.has(product.id) && similar.has(product.id)),
+      ],
+      [
+        localize("same_family"),
+        shown.filter((product) => !sizes.has(product.id) && !similar.has(product.id)),
+      ],
+    ];
+
+    return sections.map(([title, list]) =>
+      list.length
+        ? html`<div class="section">${title}</div>
+            ${repeat(list, (product) => product.id, this.renderProduct)}`
+        : nothing,
+    );
   }
 
   private toggle = () => {

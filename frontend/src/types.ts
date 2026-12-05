@@ -119,6 +119,9 @@ export interface Article {
   quantity: number;
   unit_quantity: string | null;
   image_url: string | null;
+  /** From what is known of the product, when it is. */
+  unit_price: number | null;
+  unit: string | null;
 }
 
 export interface Slot {

@@ -196,7 +196,12 @@ async def test_the_cart_and_its_slots(panel: Panel) -> None:
     cart = panel.states()[-1]["cart"]
     assert (cart["total_count"], cart["total_price"]) == (3, 443)
     assert [article["quantity"] for article in cart["articles"]] == [2, 3]
+    # The price per kilo of what has been read, nothing for the rest.
+    assert [article["unit_price"] for article in cart["articles"]] == [None, None]
     assert (cart["selected_slot_id"], cart["slot_chosen"]) == ("slot-b", False)
+    panel.account._products["s1000001"] = product("s1000001", "Lait", 109, 1.09)
+    await panel.send("cart")
+    assert panel.states()[-1]["cart"]["articles"][0]["unit_price"] == 1.09
     assert cart["slots"][0] == {
         "id": "slot-a",
         "start": "2026-12-04T19:50:00+01:00",

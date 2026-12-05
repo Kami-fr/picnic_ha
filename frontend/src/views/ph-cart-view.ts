@@ -63,6 +63,9 @@ export class PhCartView extends LitElement {
             <div class="muted one-line">
               ${[article.unit_quantity, format.money(article.price)].filter(Boolean).join(" · ")}
             </div>
+            ${article.unit_price === null
+              ? nothing
+              : html`<div class="muted">${format.unitPrice(articleProduct(article))}</div>`}
             ${article.promotion ? html`<span class="chip">${article.promotion}</span>` : nothing}
           </div>
         </button>
