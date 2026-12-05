@@ -25,6 +25,9 @@ export class PhProductSheet extends LitElement {
 
   @property({ attribute: false }) public productId!: string;
 
+  /** Without Picnic's alternatives: in the window of a product of the list, they are seldom alike. */
+  @property({ type: Boolean }) public noAlternatives = false;
+
   /** Undefined while it is read, null if Picnic did not give it. */
   @state() private sheet?: ProductSheet | null;
 
@@ -165,7 +168,8 @@ export class PhProductSheet extends LitElement {
             </ul>`
           : nothing
       }
-      ${this.renderAllergens(sheet)} ${this.renderFolds(sheet)} ${this.renderAlternatives(sheet)}
+      ${this.renderAllergens(sheet)} ${this.renderFolds(sheet)}
+      ${this.noAlternatives ? nothing : this.renderAlternatives(sheet)}
     `;
   }
 

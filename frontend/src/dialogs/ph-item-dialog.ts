@@ -159,7 +159,11 @@ export class PhItemDialog extends LitElement {
               </div>
               <button class="button soft back" @click=${this.undo}>${localize("take_back")}</button>`
           : nothing}
-        <ph-product-sheet .ctx=${this.ctx} .productId=${product.id}></ph-product-sheet>
+        <ph-product-sheet
+          .ctx=${this.ctx}
+          .productId=${product.id}
+          noAlternatives
+        ></ph-product-sheet>
         ${this.renderVariants()}
         <div class="section">${localize("substitutes")}</div>
         ${this.item.substitutes.map((substitute, index) =>
