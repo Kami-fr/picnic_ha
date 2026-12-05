@@ -21,6 +21,7 @@ from .account import ALWAYS, NEVER, ONCE, Account, UnknownProductError
 from .api import PicnicAuthError, PicnicError, error_key
 from .const import DOMAIN, MAX_QUANTITY
 from .equivalents import Equivalent
+from .hiding import Hiding
 from .models import Cart, DeliverySlot, DeliverySummary, Product, ProductSheet
 from .usual import CartLine, UsualProduct
 
@@ -32,6 +33,8 @@ type Work = Callable[[Account, Message], Awaitable[Any]]
 
 #: The closest products of a family to choose a substitute from.
 MAX_CANDIDATES = 30
+#: Aisles, sections or words hidden, at most, each.
+MAX_HIDDEN = 200
 
 _ID = vol.All(str, vol.Length(min=1))
 _QUANTITY = vol.All(int, vol.Range(min=1, max=MAX_QUANTITY))
@@ -128,13 +131,13 @@ async def _search(account: Account, message: Message) -> list[Message]:
 
 
 async def _promotions(account: Account, message: Message) -> list[Message]:
-    account.async_check_ingredients(account.promotions)
+    account.async_check_products(account.promotions)
     return [describe(account, product) for product in account.promotions]
 
 
 async def _new(account: Account, message: Message) -> Message:
     sections, others = account.new_products
-    account.async_check_ingredients([*sections, *others])
+    account.async_check_products([*sections, *others])
     return {
         "sections": [describe(account, product) for product in sections],
         "others": [describe(account, product) for product in others],
@@ -175,7 +178,7 @@ async def _undo(account: Account, message: Message) -> None:
 async def _candidates(account: Account, message: Message) -> list[Message]:
     item = account.item(message["product_id"])
     close = account.close_products(item)[:MAX_CANDIDATES]
-    account.async_check_ingredients(close)
+    account.async_check_products(close)
     return [describe(account, product) for product in close]
 
 
@@ -193,6 +196,15 @@ async def _take_substitute(account: Account, message: Message) -> None:
 
 async def _vegetarian(account: Account, message: Message) -> None:
     account.async_set_vegetarian(message["vegetarian"])
+
+
+async def _hiding(account: Account, message: Message) -> None:
+    account.async_set_hiding(Hiding.from_dict(message))
+
+
+async def _sections(account: Account, message: Message) -> list[Message]:
+    sections = await account.async_sections(message["aisle_id"])
+    return [{"id": section.id, "name": section.name} for section in sections]
 
 
 async def _cart(account: Account, message: Message) -> None:
@@ -250,6 +262,24 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
     "substitute/remove": (_PAIR, _remove_substitute),
     "substitute/take": (_PAIR, _take_substitute),
     "vegetarian": ({vol.Required("vegetarian"): bool}, _vegetarian),
+    "hiding": (
+        {
+            vol.Required("aisles"): vol.All([_ID], vol.Length(max=MAX_HIDDEN)),
+            vol.Required("sections"): vol.All(
+                [
+                    {
+                        vol.Required("id"): _ID,
+                        vol.Required("name"): _TEXT,
+                        vol.Required("aisle_id"): _ID,
+                    }
+                ],
+                vol.Length(max=MAX_HIDDEN),
+            ),
+            vol.Required("words"): vol.All([_TEXT], vol.Length(max=MAX_HIDDEN)),
+        },
+        _hiding,
+    ),
+    "sections": ({vol.Required("aisle_id"): _ID}, _sections),
     "cart": ({}, _cart),
     "cart/fill": ({}, _fill),
     "cart/change": ({**_PRODUCT, vol.Required("change"): _CHANGE}, _change_cart),
@@ -278,6 +308,13 @@ def state(account: Account) -> Message:
         "vegetarian": account.vegetarian if account.can_be_vegetarian else None,
         # For the products sent before their ingredients were read.
         "found": account.found if account.vegetarian else {},
+        "hiding": account.hiding.as_dict(),
+        # For the products sent before their place was read.
+        "places": {
+            key: list(place) for key, place in account.placed.items() if place[0]
+        }
+        if account.hiding.hides_places
+        else {},
     }
 
 
@@ -297,6 +334,9 @@ def describe(account: Account, product: Product) -> Message:
         "available": product.available,
         "new": product.is_new,
         "not_vegetarian": account.kind_of(product),
+        "place": list(place)
+        if (place := account.place_of(product)) and place[0]
+        else None,
         "image_url": _image(account, product.image_id),
     }
 
@@ -321,6 +361,9 @@ def describe_sheet(account: Account, sheet: ProductSheet) -> Message:
             for section in sheet.sections
         ],
         "alternatives": [describe(account, product) for product in sheet.alternatives],
+        "place": None
+        if sheet.place is None
+        else {"aisle_id": sheet.place.aisle_id, "section_id": sheet.place.section_id},
     }
 
 

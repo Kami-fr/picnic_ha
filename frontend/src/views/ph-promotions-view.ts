@@ -2,7 +2,15 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, hiddenLine, kindChip, photo, promotionChip, stockChip } from "../components/parts";
+import {
+  details,
+  hiddenLine,
+  hiddenSections,
+  kindChip,
+  photo,
+  promotionChip,
+  stockChip,
+} from "../components/parts";
 import "../components/ph-product-row";
 import "../components/ph-stepper";
 import type { Context } from "../context";
@@ -17,7 +25,7 @@ export class PhPromotionsView extends LitElement {
 
   @state() private products?: Product[];
 
-  /** Also what the vegetarian mode hides. */
+  /** Also what the vegetarian mode and the hidden aisles put aside, in their own sections. */
   @state() private showAll = false;
 
   /** The reading the products on screen come from. */
@@ -26,9 +34,10 @@ export class PhPromotionsView extends LitElement {
   public static styles = sharedStyles;
 
   protected willUpdate(changed: PropertyValues<this>): void {
-    const { refreshed_at: refreshedAt, vegetarian } = this.ctx.state;
-    // Asked again with the vegetarian mode: that is what has them checked.
-    const reading = `${refreshedAt} ${vegetarian}`;
+    const { refreshed_at: refreshedAt, vegetarian, hiding } = this.ctx.state;
+    // Asked again with the vegetarian mode or hidden aisles: that has them checked.
+    const places = hiding.aisles.length + hiding.sections.length > 0;
+    const reading = `${refreshedAt} ${vegetarian} ${places}`;
 
     if (changed.has("ctx") && this.reading !== reading) {
       this.reading = reading;
@@ -52,7 +61,8 @@ export class PhPromotionsView extends LitElement {
       ...cheaper.map((item) => item.equivalent?.product.id),
     ]);
     const others = (this.products ?? []).filter((product) => !shown.has(product.id));
-    const { shown: rows, count } = sorted(others, state, this.showAll);
+    const found = sorted(others, state);
+    const rows = found.shown;
 
     if (others.length + mine.length + cheaper.length === 0) {
       return html`<div class="empty">
@@ -80,13 +90,17 @@ export class PhPromotionsView extends LitElement {
               )}
             </div>`
         : nothing}
-      ${hiddenLine(count, this.showAll, this.ctx, this.toggle)}
+      ${hiddenLine(found, this.showAll, this.ctx, this.toggle)}
+      ${hiddenSections(found, this.showAll, this.ctx, this.productRow)}
     `;
   }
 
   private toggle = () => {
     this.showAll = !this.showAll;
   };
+
+  private productRow = (product: Product) =>
+    html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`;
 
   private renderMine(item: Item) {
     const { change, format, localize } = this.ctx;

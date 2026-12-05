@@ -1,6 +1,8 @@
 import type {
+  Aisle,
   Choice,
   FillResult,
+  Hiding,
   HomeAssistant,
   NewProducts,
   Product,
@@ -28,6 +30,11 @@ export class PicnicApi {
   public refresh = () => this.send<void>("refresh");
 
   public setVegetarian = (vegetarian: boolean) => this.send<void>("vegetarian", { vegetarian });
+
+  public setHiding = (hiding: Hiding) => this.send<void>("hiding", { ...hiding });
+
+  /** Read from Picnic the first time only. */
+  public sections = (aisle_id: string) => this.send<Aisle[]>("sections", { aisle_id });
 
   public readCart = () => this.send<void>("cart");
 

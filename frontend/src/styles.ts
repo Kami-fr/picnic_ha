@@ -223,6 +223,38 @@ export const sharedStyles = css`
   }
 
   /* A product's picture and name: touched, they open its window. */
+  /** An on / off switch, inside whatever has its aria-checked. */
+  .switch {
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 24px;
+    border-radius: 12px;
+    background: var(--ph-divider);
+    transition: background 0.15s;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--ph-muted);
+    transition: transform 0.15s;
+  }
+
+  [aria-checked="true"] .switch {
+    background: var(--ph-primary);
+  }
+
+  [aria-checked="true"] .switch::after {
+    background: var(--ph-on-primary);
+    transform: translateX(16px);
+  }
+
   .open {
     display: flex;
     align-items: center;

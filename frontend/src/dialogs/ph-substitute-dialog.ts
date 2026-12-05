@@ -3,7 +3,17 @@ import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { details, hiddenLine, icon, kindChip, photo, promotionChip, stockChip } from "../components/parts";
+import {
+  details,
+  hiddenChip,
+  hiddenLine,
+  hiddenSections,
+  icon,
+  kindChip,
+  photo,
+  promotionChip,
+  stockChip,
+} from "../components/parts";
 import "../components/ph-dialog";
 import type { Context } from "../context";
 import { sorted } from "../services/list";
@@ -27,7 +37,7 @@ export class PhSubstituteDialog extends LitElement {
 
   @state() private found?: Product[];
 
-  /** Also what the vegetarian mode hides. */
+  /** Also what the vegetarian mode and the hidden aisles put aside, in their own sections. */
   @state() private showAll = false;
 
   public static styles = [
@@ -97,7 +107,8 @@ export class PhSubstituteDialog extends LitElement {
       ...this.item.substitutes.map((product) => product.id),
     ]);
     const others = (products ?? []).filter((product) => !known.has(product.id));
-    const { shown, count } = sorted(others, this.ctx.state, this.showAll);
+    const found = sorted(others, this.ctx.state);
+    const { shown } = found;
 
     if (others.length === 0) {
       return html`<div class="empty">
@@ -112,7 +123,8 @@ export class PhSubstituteDialog extends LitElement {
         (product) => product.id,
         (product) => this.renderProduct(product),
       )}
-      ${hiddenLine(count, this.showAll, this.ctx, this.toggle)}
+      ${hiddenLine(found, this.showAll, this.ctx, this.toggle)}
+      ${hiddenSections(found, this.showAll, this.ctx, this.renderProduct)}
     `;
   }
 
@@ -120,7 +132,7 @@ export class PhSubstituteDialog extends LitElement {
     this.showAll = !this.showAll;
   };
 
-  private renderProduct(product: Product) {
+  private renderProduct = (product: Product) => {
     const { busy, format, localize } = this.ctx;
 
     return html`
@@ -130,6 +142,7 @@ export class PhSubstituteDialog extends LitElement {
           <div class="name two">${product.name}</div>
           ${details(product, format)} ${promotionChip(product, format)}
           ${stockChip(product, localize)} ${kindChip(product, this.ctx)}
+          ${hiddenChip(product, this.ctx)}
         </div>
         <button
           class="round"
@@ -141,7 +154,7 @@ export class PhSubstituteDialog extends LitElement {
         </button>
       </div>
     `;
-  }
+  };
 
   private async choose(product: Product) {
     const { api, close, open, run } = this.ctx;

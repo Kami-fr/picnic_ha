@@ -400,6 +400,8 @@ class ProductSheet:
     may_contain: tuple[str, ...] = ()
     sections: tuple[SheetSection, ...] = ()
     alternatives: tuple[Product, ...] = ()
+    #: Where the product stands, from the same page.
+    place: Place | None = None
 
 
 #: The titles over the allergens, in the languages Picnic speaks.

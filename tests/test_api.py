@@ -198,6 +198,7 @@ async def test_pages_of_the_shop(picnic) -> None:
     for name in (
         "promo-page-root",
         "search-page-root",
+        "L1-category-page-root",
         "L2-category-page-root",
         "product-details-page-root",
         "new_page_2024",
@@ -206,6 +207,7 @@ async def test_pages_of_the_shop(picnic) -> None:
 
     assert [p.id for p in await client.get_promotions()] == ["s1000001", "s1000003"]
     assert await client.get_aisles() == []
+    assert await client.get_sections("581") == []
     assert len(await client.get_section("626", "826")) == 2
     assert len(await client.get_section("626")) == 2
     assert await client.get_product_page("s1") == ProductPage(None, "")
@@ -215,6 +217,7 @@ async def test_pages_of_the_shop(picnic) -> None:
     assert [request["path"].rsplit("/", 1)[1] for request in fake.requests] == [
         "promo-page-root",
         "search-page-root",
+        "L1-category-page-root?category_id=581",
         "L2-category-page-root?category_id=626&l3_category_id=826",
         "L2-category-page-root?category_id=626",
         "product-details-page-root?id=s1&show_category_action=true",

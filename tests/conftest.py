@@ -339,6 +339,7 @@ class FakeCartClient(PicnicClient):
         self.places: dict[str, Place] = {}
         self.ingredients: dict[str, str] = {}
         self.sheets: dict[str, ProductSheet] = {}
+        self.aisle_sections: dict[str, list[Aisle]] = {}
         self.stock: dict[str, bool] = {}
         self.pages: list[str] = []
         self.slot: str | None = None
@@ -413,6 +414,12 @@ class FakeCartClient(PicnicClient):
 
         self._read("aisles")
         return [Aisle("1", "Fruits"), Aisle("2", "Crèmerie")]
+
+    async def get_sections(self, aisle_id: str) -> list[Aisle]:
+        """Return the sections the test gave an aisle."""
+
+        self._read(f"sections {aisle_id}")
+        return self.aisle_sections.get(aisle_id, [])
 
     async def get_promotions(self) -> list[Product]:
         """Return the promotions the test decided."""

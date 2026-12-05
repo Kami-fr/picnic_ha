@@ -3,7 +3,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import type { Context } from "../context";
-import { kindOf } from "../services/list";
+import { hiddenBy, kindOf } from "../services/list";
 import { pieces } from "../services/sheet";
 import { sharedStyles } from "../styles";
 import type { ProductSheet, SheetSection } from "../types";
@@ -251,8 +251,10 @@ export class PhProductSheet extends LitElement {
 
   private renderAlternatives(sheet: ProductSheet) {
     const { ctx } = this;
-    // As in a search, the vegetarian mode leaves out what it would hide.
-    const shown = sheet.alternatives.filter((product) => kindOf(product, ctx.state) === null);
+    // As in a search, the vegetarian mode and the hidden aisles leave them out.
+    const shown = sheet.alternatives.filter(
+      (product) => kindOf(product, ctx.state) === null && hiddenBy(product, ctx.state) === null,
+    );
 
     if (!shown.length) {
       return nothing;

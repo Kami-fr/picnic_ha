@@ -19,8 +19,11 @@ from homeassistant.core import HomeAssistant
 import pytest
 
 from custom_components.picnic_ha.api import PicnicAuthError, PicnicRateLimitedError
+from custom_components.picnic_ha.hiding import Hiding
 from custom_components.picnic_ha.models import (
+    Aisle,
     Cart,
+    Place,
     ProductSheet,
     SheetRow,
     SheetSection,
@@ -361,6 +364,66 @@ async def test_vegetarian_mode(panel: Panel) -> None:
     assert panel.states()[-1]["found"] == {"s10": "meat"}
 
 
+async def test_hidden_aisles_sections_and_words(panel: Panel) -> None:
+    account = panel.account
+    client = account.client
+    account.aisles = [Aisle("590", "Vins, bières & apéritif")]
+    client.aisle_sections = {"590": [Aisle("6000", "Bières"), Aisle("6001", "Vins")]}
+    client.products = [
+        product("s10", "Tic tac menthe", 219, 40.0, family="900"),
+        product("s11", "Bière blonde", 839, 1.86, family="700"),
+        product("s12", "Bière ambrée", 899, 2.0, family="700"),
+        product("s13", "Pommes", 299, 2.99, family="800"),
+        product("s1", "Café moulu", 429, 17.16, family="700"),
+    ]
+    client.places = {
+        "s11": Place("590", "6000", "700"),
+        "s13": Place("580", "5800", "800"),
+    }
+    await panel.send("subscribe")
+    assert panel.states()[0]["hiding"] == {"aisles": [], "sections": [], "words": []}
+
+    # The sections of an aisle: read once.
+    found = (await panel.send("sections", aisle_id="590"))["result"]
+    assert found == [{"id": "6000", "name": "Bières"}, {"id": "6001", "name": "Vins"}]
+    await panel.send("sections", aisle_id="590")
+    assert client.pages.count("sections 590") == 1
+
+    hiding = {"aisles": ["590"], "sections": [], "words": ["Tic Tac"]}
+    assert (await panel.send("hiding", **hiding))["success"]
+    assert panel.states()[-1]["hiding"] == hiding
+
+    found = (await panel.send("search", term="b"))["result"]
+    assert [one["place"] for one in found] == [None] * 5
+    for task in panel.entries[0].tasks:
+        await task
+
+    # A page tells the place of its family; nothing is read for the list.
+    assert [page for page in client.pages if page.startswith("place")] == [
+        "place s10",
+        "place s11",
+        "place s13",
+    ]
+    assert panel.states()[-1]["places"] == {"s11": ["590", "6000"]}
+    found = (await panel.send("search", term="b"))["result"]
+    assert [one["place"] for one in found][1:4] == [
+        ["590", "6000"],
+        ["590", "6000"],
+        ["580", "5800"],
+    ]
+    reasons = [account.hidden_by(product) for product in client.products]
+    assert reasons == ["Tic Tac", *["Vins, bières & apéritif"] * 2, None, None]
+    assert not account._may_be_proposed(client.products[2])
+
+    # Kept for the next start.
+    await account.async_unload()
+    account.hiding = Hiding()
+    account._places.clear()
+    await account.async_load()
+    assert account.hiding == Hiding.from_dict(hiding)
+    assert account.place_of(client.products[3]) == ("580", "5800")
+
+
 async def test_no_switch_in_a_shop_that_is_not_french(
     panel: Panel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -427,9 +490,12 @@ async def test_a_product_sheet(panel: Panel, monkeypatch: pytest.MonkeyPatch) ->
         alternatives=tuple(others),
     )
     client.ingredients["s9"] = "Farine, jambon"
+    client.places["s9"] = Place("578", "5780", "57800")
     await panel.send("subscribe")
 
     sheet = (await panel.send("product", product_id="s9"))["result"]
+
+    assert sheet["place"] == {"aisle_id": "578", "section_id": "5780"}
 
     assert sheet["highlights"] == ["Pâte **fine**"]
     assert (sheet["contains"], sheet["may_contain"]) == (["Gluten"], [])

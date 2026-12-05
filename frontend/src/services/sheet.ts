@@ -36,6 +36,7 @@ export function articleProduct(article: Article): Product {
     available: null,
     new: false,
     not_vegetarian: null,
+    place: null,
     image_url: article.image_url,
   };
 }

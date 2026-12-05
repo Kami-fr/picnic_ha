@@ -52,6 +52,11 @@ usual shopping list, follow purchase history, and see delivery slots.
   plus puts it straight in the cart.
 - **Vegetarian mode**, in the menu, for the whole house (French shop only): see
   below.
+- **Hidden aisles**, in the menu, for the whole house: whole aisles, sections of
+  an aisle, and words or brands of a name (« Tic Tac »), never seen in the
+  search, the promotions, the new products or what is proposed. The *…* of a
+  product's sheet hides its section, its aisle or a word of its name. The
+  products of the list are never hidden.
 
 A product is an equivalent when Picnic files it in the same family, it holds
 between half and twice as much, and it costs at least 5 % less per kilo, litre
@@ -66,8 +71,9 @@ whenever *Update prices and stock* is pressed in the menu.
 
 It hides the products with meat, fish, seafood, gelatine or animal fat from the
 search, the promotions, the new products and what is proposed instead of a
-product. A line says how many are hidden, and shows them on demand. Those of the
-list stay there, with a label, and still go in the cart. The two actions below
+product. A line says how many are hidden, and shows them on demand at the bottom
+of the page, in their own sections: *Not vegetarian*, then *Hidden aisles*, each
+product with its reason. Those of the list stay there, with a label, and still go in the cart. The two actions below
 are not filtered.
 
 Picnic labels nothing as vegetarian, so it is worked out: from the name first,
@@ -76,6 +82,10 @@ product's page. Those are read in the background, one product at a time, and
 remembered: the first time, a "pizza royale" is shown for a moment, then goes.
 **It can be wrong**: rennet in cheese is not looked for, and some pages list no
 ingredients. Read the label of what matters to you.
+
+Where a product stands is read the same way, from its page, while an aisle or a
+section is hidden: one page tells the place of its whole family. The first time,
+the promotions and new products take a few minutes; until then, a product shows.
 
 ## The calendar
 

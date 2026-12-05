@@ -3,7 +3,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { hiddenLine, icon } from "../components/parts";
+import { hiddenLine, hiddenSections, icon } from "../components/parts";
 import "../components/ph-product-row";
 import type { Context } from "../context";
 import { sorted } from "../services/list";
@@ -22,7 +22,7 @@ export class PhSearchView extends LitElement {
 
   @state() private products?: Product[];
 
-  /** Also what the vegetarian mode hides. */
+  /** Also what the vegetarian mode and the hidden aisles put aside, in their own sections. */
   @state() private showAll = false;
 
   public static styles = [
@@ -107,26 +107,26 @@ export class PhSearchView extends LitElement {
       </div>`;
     }
 
-    const { shown, count } = sorted(this.products, this.ctx.state, this.showAll);
+    const found = sorted(this.products, this.ctx.state);
+    const { shown } = found;
 
     return html`
       ${shown.length
         ? html`<div class="card">
-            ${repeat(
-              shown,
-              (product) => product.id,
-              (product) =>
-                html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`,
-            )}
+            ${repeat(shown, (product) => product.id, this.productRow)}
           </div>`
         : nothing}
-      ${hiddenLine(count, this.showAll, this.ctx, this.toggle)}
+      ${hiddenLine(found, this.showAll, this.ctx, this.toggle)}
+      ${hiddenSections(found, this.showAll, this.ctx, this.productRow)}
     `;
   }
 
   private toggle = () => {
     this.showAll = !this.showAll;
   };
+
+  private productRow = (product: Product) =>
+    html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`;
 
   private submit = (event: SubmitEvent) => {
     event.preventDefault();

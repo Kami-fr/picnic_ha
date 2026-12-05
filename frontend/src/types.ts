@@ -21,6 +21,8 @@ export interface Product {
   new: boolean;
   /** Null when nothing is known of it: ingredients are read little by little. */
   not_vegetarian: Kind | null;
+  /** Its aisle and section, once a page told them. */
+  place: [string, string] | null;
   image_url: string | null;
 }
 
@@ -47,6 +49,7 @@ export interface ProductSheet {
   sections: SheetSection[];
   /** Picnic's first alternatives. */
   alternatives: Product[];
+  place: { aisle_id: string; section_id: string } | null;
 }
 
 export interface NewProducts {
@@ -86,6 +89,18 @@ export interface Item {
 export interface Aisle {
   id: string;
   name: string;
+}
+
+export interface Section extends Aisle {
+  aisle_id: string;
+}
+
+/** What nobody in the house wants to see; never a product of the list. */
+export interface Hiding {
+  aisles: string[];
+  sections: Section[];
+  /** Whole words of the name, accents and case aside. */
+  words: string[];
 }
 
 export interface Article {
@@ -143,6 +158,9 @@ export interface State {
   vegetarian: boolean | null;
   /** What was found since, for products that are on the screen already. */
   found: Record<string, Kind>;
+  hiding: Hiding;
+  /** Where products stand, read since, for those on the screen already. */
+  places: Record<string, [string, string]>;
 }
 
 export interface Line {

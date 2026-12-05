@@ -2,10 +2,10 @@ import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { hiddenLine } from "../components/parts";
+import { hiddenLine, hiddenSections } from "../components/parts";
 import "../components/ph-product-row";
 import type { Context } from "../context";
-import { sorted } from "../services/list";
+import { joined, sorted } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { NewProducts, Product } from "../types";
 
@@ -16,7 +16,7 @@ export class PhNewView extends LitElement {
 
   @state() private products?: NewProducts;
 
-  /** Also what the vegetarian mode hides. */
+  /** Also what the vegetarian mode and the hidden aisles put aside, in their own sections. */
   @state() private showAll = false;
 
   /** The reading the products on screen come from. */
@@ -25,9 +25,10 @@ export class PhNewView extends LitElement {
   public static styles = sharedStyles;
 
   protected willUpdate(changed: PropertyValues<this>): void {
-    const { refreshed_at: refreshedAt, vegetarian } = this.ctx.state;
-    // Asked again with the vegetarian mode: that is what has them checked.
-    const reading = `${refreshedAt} ${vegetarian}`;
+    const { refreshed_at: refreshedAt, vegetarian, hiding } = this.ctx.state;
+    // Asked again with the vegetarian mode or hidden aisles: that has them checked.
+    const places = hiding.aisles.length + hiding.sections.length > 0;
+    const reading = `${refreshedAt} ${vegetarian} ${places}`;
 
     if (changed.has("ctx") && this.reading !== reading) {
       this.reading = reading;
@@ -52,13 +53,15 @@ export class PhNewView extends LitElement {
       </div>`;
     }
 
-    const mine = sorted(sections, state, this.showAll);
-    const others = sorted(rest, state, this.showAll);
+    const mine = sorted(sections, state);
+    const others = sorted(rest, state);
+    const aside = joined(mine, others);
 
     return html`
       ${this.renderProducts(localize("new_in_sections"), mine.shown)}
       ${this.renderProducts(localize("new_others"), others.shown)}
-      ${hiddenLine(mine.count + others.count, this.showAll, this.ctx, this.toggle)}
+      ${hiddenLine(aside, this.showAll, this.ctx, this.toggle)}
+      ${hiddenSections(aside, this.showAll, this.ctx, this.productRow)}
     `;
   }
 
@@ -66,16 +69,14 @@ export class PhNewView extends LitElement {
     this.showAll = !this.showAll;
   };
 
+  private productRow = (product: Product) =>
+    html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`;
+
   private renderProducts(title: string, products: Product[]) {
     return products.length
       ? html`<div class="section">${title} · ${products.length}</div>
           <div class="card">
-            ${repeat(
-              products,
-              (product) => product.id,
-              (product) =>
-                html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`,
-            )}
+            ${repeat(products, (product) => product.id, this.productRow)}
           </div>`
       : nothing;
   }

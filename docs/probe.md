@@ -101,6 +101,7 @@ Pages are trees of widgets made for the app. What the integration reads in them:
 | --- | --- |
 | `promo-page-root` | Every product on promotion: the label ("2+1 offert") and, for half of them, the price before. No end date. |
 | `search-page-root` | The aisles, in the order of the shop. |
+| `L1-category-page-root?category_id=…` | The sections of an aisle, in the same shape as the aisles (2026-12-05). |
 | `L2-category-page-root?category_id=…` | Every product of a section, with its family and its price per unit. |
 | `product-details-page-root?id=…&show_category_action=true` | A link to the aisle, the section and the family of the product. Its ingredients, as the text right after the title `**Ingrédients**`; "Contient" and "Peut contenir" are followed by allergens (2026-12-04). A quarter of a megabyte to one. |
 

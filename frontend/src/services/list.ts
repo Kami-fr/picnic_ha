@@ -1,6 +1,6 @@
 /** The sums and the sorting behind the list. Pure, and tested as such. */
 
-import type { Aisle, Item, Kind, Product, Slot, State } from "../types";
+import type { Aisle, Hiding, Item, Kind, Product, Slot, State } from "../types";
 import type { Formatter } from "./format";
 
 /** What so many of a product cost: some get cheaper by the pair. */
@@ -107,14 +107,94 @@ export function kindOf(product: Product, state: State): Kind | null {
 }
 
 /** The products to show, and how many the vegetarian mode is about. */
-export function sorted(
-  products: Product[],
-  state: State,
-  showAll: boolean,
-): { shown: Product[]; count: number } {
-  const kept = products.filter((product) => kindOf(product, state) === null);
+/** A text's words, accents and case aside, between spaces: as `hiding.py` does. */
+function words(text: string): string {
+  const plain = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
-  return { shown: showAll ? products : kept, count: products.length - kept.length };
+  return ` ${(plain.match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+}
+
+/** Whether a name holds these words, in this order, whole. */
+export function hasWords(name: string, wanted: string): boolean {
+  const looked = words(wanted);
+
+  return looked.trim() !== "" && words(name).includes(looked);
+}
+
+/** The brand a name most likely starts with: its first capitalised words, « La Laitière ». */
+export function brandOf(name: string): string {
+  const all = name.trim().split(/\s+/);
+  const end = all.findIndex((word, index) => index > 0 && !/^\p{Lu}/u.test(word));
+
+  return all.slice(0, end === -1 ? all.length : end).join(" ");
+}
+
+/** The words with one more, unless it is there already: « tic tac » is « Tic Tac ». */
+export function withWord(hiding: Hiding, word: string): Hiding {
+  const added = word.trim();
+  const known = hiding.words.some((one) => hasWords(one, added) && hasWords(added, one));
+
+  return !added || known ? hiding : { ...hiding, words: [...hiding.words, added] };
+}
+
+/** Why a product is hidden: the word, the aisle or the section; never one of the list. */
+export function hiddenBy(product: Product, state: State): string | null {
+  const { aisles, sections, words: hidden } = state.hiding;
+
+  if (state.items.some((item) => item.product_id === product.id)) {
+    return null;
+  }
+
+  const word = hidden.find((one) => hasWords(product.name, one));
+
+  if (word !== undefined) {
+    return word;
+  }
+
+  const place = product.place ?? state.places[product.id];
+
+  if (!place) {
+    return null;
+  }
+
+  if (aisles.includes(place[0])) {
+    return state.aisles.find((aisle) => aisle.id === place[0])?.name ?? place[0];
+  }
+
+  return sections.find((section) => section.id === place[1])?.name ?? null;
+}
+
+export interface Sorted {
+  shown: Product[];
+  notVegetarian: Product[];
+  /** By an aisle, a section or a word: the household's own choice comes first. */
+  hidden: Product[];
+}
+
+/** What to show, and what is put aside, in its own sections. */
+export function sorted(products: Product[], state: State): Sorted {
+  const found: Sorted = { shown: [], notVegetarian: [], hidden: [] };
+
+  for (const product of products) {
+    if (hiddenBy(product, state) !== null) {
+      found.hidden.push(product);
+    } else if (kindOf(product, state) !== null) {
+      found.notVegetarian.push(product);
+    } else {
+      found.shown.push(product);
+    }
+  }
+
+  return found;
+}
+
+/** Several lists put aside together. */
+export function joined(...all: Sorted[]): Sorted {
+  return {
+    shown: all.flatMap((one) => one.shown),
+    notVegetarian: all.flatMap((one) => one.notVegetarian),
+    hidden: all.flatMap((one) => one.hidden),
+  };
 }
 
 /** Items whose own product is on promotion. */

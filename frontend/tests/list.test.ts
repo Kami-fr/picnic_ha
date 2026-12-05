@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import { Formatter } from "../src/services/format";
 import {
   buyableItems,
+  brandOf,
   byAisle,
   chosenSlot,
   cheaperOnPromotion,
+  hasWords,
+  hiddenBy,
+  joined,
   listTotal,
   kindOf,
   onPromotion,
@@ -15,6 +19,7 @@ import {
   sorted,
   stepped,
   withAsked,
+  withWord,
 } from "../src/services/list";
 import { LANGUAGES, counted, errorText, localizer } from "../src/services/localize";
 import type { Item, Product, Slot, State } from "../src/types";
@@ -33,6 +38,7 @@ function product(id: string, price: number | null, more: Partial<Product> = {}):
     available: null,
     new: false,
     not_vegetarian: null,
+    place: null,
     image_url: null,
     ...more,
   };
@@ -223,6 +229,8 @@ describe("the slot", () => {
       refreshing: false,
       vegetarian: false,
       found: {},
+      hiding: { aisles: [], sections: [], words: [] },
+      places: {},
       orders: [],
       cart: {
         total_count: 0,
@@ -254,6 +262,8 @@ describe("the vegetarian mode", () => {
     refreshing: false,
     vegetarian,
     found: { pizza: "fish" },
+    hiding: { aisles: [], sections: [], words: [] },
+    places: {},
   });
 
   it("knows what came with the product, and what was found since", () => {
@@ -266,12 +276,86 @@ describe("the vegetarian mode", () => {
     expect(kindOf(ham, state(null))).toBeNull();
   });
 
-  it("hides, unless asked to show", () => {
+  it("puts them aside", () => {
     const all = [ham, milk, pizza];
 
-    expect(sorted(all, state(true), false)).toEqual({ shown: [milk], count: 2 });
-    expect(sorted(all, state(true), true)).toEqual({ shown: all, count: 2 });
-    expect(sorted(all, state(false), false)).toEqual({ shown: all, count: 0 });
+    expect(sorted(all, state(true))).toEqual({
+      shown: [milk],
+      notVegetarian: [ham, pizza],
+      hidden: [],
+    });
+    expect(sorted(all, state(false))).toEqual({ shown: all, notVegetarian: [], hidden: [] });
+  });
+});
+
+describe("hidden aisles, sections and words", () => {
+  const beer = product("Bière blonde", 839, { place: ["590", "6000"] });
+  const capsules = product("Capsules lungo", 499);
+  const mints = product("Tic tac menthe", 219);
+  const ham = product("Jambon", 200, { not_vegetarian: "meat", place: ["590", "6001"] });
+  const apples = product("Pommes", 299, { place: ["580", "5800"] });
+  const state = (more: Partial<State> = {}): State => ({
+    items: [],
+    aisles: [{ id: "590", name: "Vins, bières & apéritif" }],
+    cart: null,
+    orders: [],
+    refreshed_at: null,
+    refreshing: false,
+    vegetarian: true,
+    found: {},
+    hiding: {
+      aisles: ["590"],
+      sections: [{ id: "6100", name: "Capsules", aisle_id: "582" }],
+      words: ["Tic Tac"],
+    },
+    places: { "Capsules lungo": ["582", "6100"] },
+    ...more,
+  });
+
+  it("matches whole words, accents and case aside, as the integration does", () => {
+    expect(hasWords("Tic-tac orange", "tic tac")).toBe(true);
+    expect(hasWords("Crème brûlée", "creme brulee")).toBe(true);
+    expect(hasWords("Tictac menthe", "Tic Tac")).toBe(false);
+    expect(hasWords("Tic tac menthe", "ta")).toBe(false);
+    expect(hasWords("Tic tac menthe", " ")).toBe(false);
+  });
+
+  it("says why, from the product or from what was read since", () => {
+    expect([beer, capsules, mints, apples].map((one) => hiddenBy(one, state()))).toEqual([
+      "Vins, bières & apéritif",
+      "Capsules",
+      "Tic Tac",
+      null,
+    ]);
+  });
+
+  it("never hides a product of the list", () => {
+    const listed = state({ items: [item("Tic tac menthe", 219)] });
+
+    expect(hiddenBy(mints, listed)).toBeNull();
+  });
+
+  it("puts the household's choice before the vegetarian mode", () => {
+    const found = sorted([apples, ham, beer, mints], state());
+
+    expect(found).toEqual({ shown: [apples], notVegetarian: [], hidden: [ham, beer, mints] });
+    expect(joined(found, sorted([capsules], state())).hidden).toHaveLength(4);
+  });
+
+  it("guesses the brand from the first capitalised words", () => {
+    expect(brandOf("La Laitière crèmes dessert chocolat")).toBe("La Laitière");
+    expect(brandOf("Fleury Michon lentilles corail")).toBe("Fleury Michon");
+    expect(brandOf("Montorsi jambon speck")).toBe("Montorsi");
+    expect(brandOf("Tic tac menthe")).toBe("Tic");
+    expect(brandOf("Lait")).toBe("Lait");
+  });
+
+  it("adds a word once", () => {
+    const hiding = state().hiding;
+
+    expect(withWord(hiding, " tic TAC ")).toBe(hiding);
+    expect(withWord(hiding, "  ")).toBe(hiding);
+    expect(withWord(hiding, "Tassimo ").words).toEqual(["Tic Tac", "Tassimo"]);
   });
 });
 

@@ -11,7 +11,9 @@ export type Dialog =
   | { kind: "equivalent"; id: string }
   /** `take`: buy the one chosen this time too. */
   | { kind: "substitute"; id: string; take: boolean }
-  | { kind: "slot" };
+  | { kind: "slot" }
+  /** The aisles, sections and words hidden. */
+  | { kind: "hidden" };
 
 /**
  * What every view needs, handed down by the panel.

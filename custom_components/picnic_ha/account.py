@@ -26,7 +26,8 @@ from .const import DOMAIN
 from .deliveries import CLOSE_EVERY, Deliveries
 from .diet import COUNTRIES, is_doubtful, kind_of, kind_of_name
 from .equivalents import Equivalent, best_equivalent, closest, compare
-from .models import Aisle, Cart, Product, ProductSheet
+from .hiding import Hiding
+from .models import Aisle, Cart, Place, Product, ProductSheet
 from .usual import CartLine, FillResult, Substitute, Swap, UsualProduct, fill_cart
 
 if TYPE_CHECKING:
@@ -48,9 +49,13 @@ CART_EVERY = timedelta(hours=1)
 #: request each, and a whole family can be out of stock.
 CLOSEST_TRIED = 3
 
-#: Products waiting to have their ingredients read, at most: a minute or two of
-#: requests for the results of a search, never a whole aisle.
+#: Products waiting to have their page read (ingredients, place), at most: a
+#: minute or two of requests for the results of a search, never a whole aisle.
 MAX_TO_READ = 100
+#: Where products stand, the last read: a page tells it once and for all.
+MAX_PLACES = 5000
+#: The last places told to the panel, for the products already on a screen.
+MAX_PLACED = 500
 #: Ingredients kept, the last read: a few hundred characters each.
 MAX_INGREDIENTS = 3000
 #: Ingredients come one product at a time.
@@ -103,6 +108,8 @@ class Account:
         #: The household wants neither meat nor fish; only where `diet` speaks the
         #: language of the shop.
         self.vegetarian = False
+        #: Aisles, sections and words nobody here wants to see.
+        self.hiding = Hiding()
         self._hass = hass
         self._entry = entry
         self._attempted_at: datetime | None = None
@@ -118,6 +125,14 @@ class Account:
         self._ingredients: dict[str, str] = {}
         self._to_read: list[str] = []
         self._reading = False
+        # Where products and families stand: (aisle, section), from their pages.
+        # An empty pair for a page that does not say.
+        self._places: dict[str, tuple[str, str]] = {}
+        self._family_places: dict[str, tuple[str, str]] = {}
+        # Places read since the start, the last ones, for the panel.
+        self._placed: dict[str, tuple[str, str]] = {}
+        # The sections of the aisles opened in the panel.
+        self._sections: dict[str, list[Aisle]] = {}
         # What the ingredients gave away since the start, the last ones.
         self._found: dict[str, str] = {}
         self._listeners: set[CALLBACK_TYPE] = set()
@@ -130,6 +145,9 @@ class Account:
         self._ingredients_store: Store[dict[str, str]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.ingredients"
         )
+        self._places_store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.places"
+        )
         self.deliveries = Deliveries(hass, entry.entry_id, client, self._changed)
 
     # Life
@@ -140,7 +158,13 @@ class Account:
         if data := await self._list_store.async_load():
             self.items = [UsualProduct.from_dict(item) for item in data["items"]]
             self.vegetarian = data.get("vegetarian", False)
+            self.hiding = Hiding.from_dict(data.get("hiding", {}))
         self._ingredients = await self._ingredients_store.async_load() or {}
+        if data := await self._places_store.async_load():
+            self._places = {key: (a, s) for key, (a, s) in data["products"].items()}
+            self._family_places = {
+                key: (a, s) for key, (a, s) in data["families"].items()
+            }
         await self.deliveries.async_load()
         if data := await self._catalogue_store.async_load():
             self.aisles = [Aisle(**aisle) for aisle in data["aisles"]]
@@ -150,6 +174,10 @@ class Account:
             }
             self._promotions = data["promotions"]
             self._new = data.get("new", [])
+            self._sections = {
+                key: [Aisle(**section) for section in sections]
+                for key, sections in data.get("sections", {}).items()
+            }
             self.refreshed_at = _parse(data["refreshed_at"])
             self._attempted_at = _parse(data["attempted_at"])
 
@@ -189,6 +217,7 @@ class Account:
 
         await self._list_store.async_save(self._list_data())
         await self._ingredients_store.async_save(self._ingredients_data())
+        await self._places_store.async_save(self._places_data())
         await self.deliveries.async_save()
         self.closed = True
         self._changed()
@@ -199,6 +228,7 @@ class Account:
         await self._list_store.async_remove()
         await self._catalogue_store.async_remove()
         await self._ingredients_store.async_remove()
+        await self._places_store.async_remove()
         await self.deliveries.async_remove()
 
     @callback
@@ -227,10 +257,14 @@ class Account:
         return {
             "items": [item.as_dict() for item in self.items],
             "vegetarian": self.vegetarian,
+            "hiding": self.hiding.as_dict(),
         }
 
     def _ingredients_data(self) -> dict[str, str]:
         return {key: text for key, text in self._ingredients.items() if text}
+
+    def _places_data(self) -> dict[str, Any]:
+        return {"products": self._places, "families": self._family_places}
 
     async def _async_save_catalogue(self) -> None:
         await self._catalogue_store.async_save(
@@ -239,6 +273,10 @@ class Account:
                 "products": [asdict(product) for product in self._products.values()],
                 "promotions": self._promotions,
                 "new": self._new,
+                "sections": {
+                    key: [asdict(section) for section in sections]
+                    for key, sections in self._sections.items()
+                },
                 "refreshed_at": self.refreshed_at and self.refreshed_at.isoformat(),
                 "attempted_at": self._attempted_at and self._attempted_at.isoformat(),
             }
@@ -264,6 +302,12 @@ class Account:
             "vegetarian": self.vegetarian,
             "ingredients_read": len(self._ingredients),
             "ingredients_to_read": len(self._to_read),
+            "hiding": {
+                "aisles": len(self.hiding.aisles),
+                "sections": len(self.hiding.sections),
+                "words": len(self.hiding.words),
+            },
+            "places": len(self._places),
             "stock": {
                 "available": stock.count(True),
                 "out_of_stock": stock.count(False),
@@ -368,6 +412,7 @@ class Account:
                     with _skipped_if_refused(f"the place of {item.name}"):
                         await self._async_place(item)
             sections = {item.section_id: item.family_id for item in self.items}
+            aisle_of = {item.section_id: item.aisle_id for item in self.items}
             for section_id, family_id in sections.items():
                 if section_id is None:
                     continue
@@ -378,6 +423,9 @@ class Account:
                     self._forget_section(section_id)
                 for product in found or ():
                     products[product.id] = _merged(product, products.get(product.id))
+                    if (aisle_id := aisle_of[section_id]) is not None:
+                        for family_id in product.families:
+                            self._family_places[family_id] = (aisle_id, section_id)
             read = {None, *sections}
             self._keep_what_was_not_read(products, read)
             listed = {item.product_id for item in self.items}
@@ -694,7 +742,9 @@ class Account:
         return kind_of(product.name, self._ingredients.get(product.id))
 
     def _may_be_proposed(self, product: Product) -> bool:
-        return not self.vegetarian or self.kind_of(product) is None
+        return (
+            not self.vegetarian or self.kind_of(product) is None
+        ) and self.hidden_by(product) is None
 
     @callback
     def async_set_vegetarian(self, vegetarian: bool) -> None:
@@ -708,7 +758,7 @@ class Account:
     def _check_the_list(self) -> None:
         """Have what is listed or proposed checked."""
 
-        if not self.vegetarian:
+        if not self.vegetarian and not self.hiding.hides_places:
             return
         shown: list[Product] = []
         for item in self.items:
@@ -717,49 +767,77 @@ class Account:
                 shown.append(equivalent.product)
             if (proposal := self.proposal(item)) is not None:
                 shown.append(proposal.product)
-        self.async_check_ingredients(shown)
+        self.async_check_products(shown)
 
     @callback
-    def async_check_ingredients(self, products: Iterable[Product]) -> None:
-        """Read what is in the doubtful ones, in the background, before others.
+    def async_check_products(self, products: Iterable[Product]) -> None:
+        """Read the page of those that need it, in the background, before others.
 
-        Ingredients are read once and for all. Nothing is while the mode is off.
+        The ingredients of the doubtful ones while the vegetarian mode is on, where
+        they stand while an aisle or a section is hidden. Both are read once and
+        for all.
         """
 
-        if not self.vegetarian:
+        if not self.vegetarian and not self.hiding.hides_places:
             return
         products = list(products)
-        meaty = _meaty(products)
+        meaty = _meaty(products) if self.vegetarian else set()
         wanted = [
             product.id
             for product in products
-            if product.id not in self._ingredients
-            and is_doubtful(
-                product.name or "", among_meat=not meaty.isdisjoint(_shelves(product))
+            if (
+                self.vegetarian
+                and product.id not in self._ingredients
+                and is_doubtful(
+                    product.name or "",
+                    among_meat=not meaty.isdisjoint(_shelves(product)),
+                )
             )
+            or self._wants_place(product)
         ]
         # What was just asked for is what somebody is looking at.
         self._to_read = list(dict.fromkeys(wanted + self._to_read))[:MAX_TO_READ]
         if self._to_read and not self._reading:
             self._reading = True
-            self._in_background(self._async_read_ingredients(), "ingredients")
+            self._in_background(self._async_read_pages(), "product pages")
 
-    async def _async_read_ingredients(self) -> None:
+    def _wants_place(self, product: Product) -> bool:
+        return (
+            self.hiding.hides_places
+            and not self._is_listed(product.id)
+            and self.place_of(product) is None
+        )
+
+    def _wants_page(self, product_id: str) -> bool:
+        """Return whether a page queued still tells something not known."""
+
+        if self.vegetarian and product_id not in self._ingredients:
+            return True
+        product = self.product(product_id)
+        if product is None:
+            return self.hiding.hides_places and product_id not in self._places
+        # One page of its family may have told it meanwhile.
+        return self._wants_place(product)
+
+    async def _async_read_pages(self) -> None:
         try:
             while self._to_read:
                 product_id = self._to_read.pop(0)
-                if product_id in self._ingredients:
+                if not self._wants_page(product_id):
                     continue
                 ingredients = ""
+                place = None
                 with _skipped_if_refused(f"the page of {product_id}"):
                     page = await self.client.get_product_page(product_id)
                     ingredients = page.ingredients
+                    place = page.place
+                self._placed_at(product_id, place)
                 self._ingredients_are(product_id, ingredients)
         except PicnicAuthError:
             self._entry.async_start_reauth(self._hass)
         except PicnicError as err:
             # Asked again the next time these products are shown.
-            _LOGGER.warning("Could not read the ingredients: %s", err)
+            _LOGGER.warning("Could not read the pages of products: %s", err)
         finally:
             self._to_read.clear()
             self._reading = False
@@ -780,10 +858,83 @@ class Account:
         if self.vegetarian:
             self._changed()
 
+    # Hidden aisles, sections and words
+
+    def _is_listed(self, product_id: str) -> bool:
+        return any(item.product_id == product_id for item in self.items)
+
+    def place_of(self, product: Product) -> tuple[str, str] | None:
+        """Return the aisle and the section of a product, if a page told them."""
+
+        if (place := self._places.get(product.id)) is not None:
+            return place
+        for family_id in (*product.families, *product.shelves):
+            if (place := self._family_places.get(family_id)) is not None:
+                return place
+        for item in self.items:
+            if (
+                item.family_id is not None
+                and item.family_id in (*product.families, *product.shelves)
+                and item.aisle_id is not None
+                and item.section_id is not None
+            ):
+                return (item.aisle_id, item.section_id)
+        return None
+
+    @property
+    def placed(self) -> dict[str, tuple[str, str]]:
+        """Return the places read since the start, by product."""
+
+        return dict(self._placed)
+
+    def hidden_by(self, product: Product) -> str | None:
+        """Return why a product is hidden; never one of the list."""
+
+        if self._is_listed(product.id):
+            return None
+        return self.hiding.reason(
+            product.name or "", self.place_of(product), self.aisles
+        )
+
+    @callback
+    def async_set_hiding(self, hiding: Hiding) -> None:
+        """Hide these aisles, sections and words, for the whole house."""
+
+        self.hiding = hiding
+        self._check_the_list()
+        self._list_changed()
+
+    async def async_sections(self, aisle_id: str) -> list[Aisle]:
+        """Return the sections of an aisle; read once, then kept."""
+
+        if (known := self._sections.get(aisle_id)) is not None:
+            return known
+        self._sections[aisle_id] = await self.client.get_sections(aisle_id)
+        await self._async_save_catalogue()
+        return self._sections[aisle_id]
+
+    def _placed_at(self, product_id: str, place: Place | None) -> None:
+        pair = ("", "") if place is None else (place.aisle_id, place.section_id)
+        self._places.pop(product_id, None)
+        self._places[product_id] = pair
+        while len(self._places) > MAX_PLACES:
+            self._places.pop(next(iter(self._places)))
+        if place is not None and place.family_id is not None:
+            self._family_places[place.family_id] = pair
+        self._places_store.async_delay_save(self._places_data, INGREDIENTS_SAVE_DELAY)
+        self._placed.pop(product_id, None)
+        self._placed[product_id] = pair
+        while len(self._placed) > MAX_PLACED:
+            self._placed.pop(next(iter(self._placed)))
+        product = self.product(product_id)
+        if product is not None and self.hidden_by(product) is not None:
+            self._changed()
+
     # Places
 
     async def _async_place(self, item: UsualProduct) -> None:
         page = await self.client.get_product_page(item.product_id)
+        self._placed_at(item.product_id, page.place)
         self._ingredients_are(item.product_id, page.ingredients)
         if (place := page.place) is not None:
             item.aisle_id = place.aisle_id
@@ -823,7 +974,7 @@ class Account:
 
         products = await self.client.search(term)
         self._seen.update({product.id: product for product in products})
-        self.async_check_ingredients(products)
+        self.async_check_products(products)
         return products
 
     async def async_sheet(self, product_id: str) -> ProductSheet:
@@ -834,7 +985,9 @@ class Account:
             return kept[1]
         page = await self.client.get_product_page(product_id)
         sheet = replace(
-            page.sheet, alternatives=page.sheet.alternatives[:MAX_ALTERNATIVES]
+            page.sheet,
+            alternatives=page.sheet.alternatives[:MAX_ALTERNATIVES],
+            place=page.place,
         )
         self._sheets.pop(product_id, None)
         self._sheets[product_id] = (now, sheet)
@@ -842,8 +995,9 @@ class Account:
             self._sheets.pop(next(iter(self._sheets)))
         # Their star and their plus work as in a search.
         self._seen.update({product.id: product for product in sheet.alternatives})
+        self._placed_at(product_id, page.place)
         self._ingredients_are(product_id, page.ingredients)
-        self.async_check_ingredients(sheet.alternatives)
+        self.async_check_products(sheet.alternatives)
         return sheet
 
     # The list

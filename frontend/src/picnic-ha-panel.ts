@@ -5,6 +5,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { icon } from "./components/parts";
 import type { Context, Dialog } from "./context";
 import "./dialogs/ph-equivalent-dialog";
+import "./dialogs/ph-hidden-dialog";
 import "./dialogs/ph-item-dialog";
 import "./dialogs/ph-product-dialog";
 import "./dialogs/ph-slot-dialog";
@@ -178,37 +179,6 @@ export class PicnicHaPanel extends LitElement {
         display: flex;
         align-items: center;
         gap: 12px;
-      }
-
-      .switch {
-        position: relative;
-        flex: none;
-        width: 40px;
-        height: 24px;
-        border-radius: 12px;
-        background: var(--ph-divider);
-        transition: background 0.15s;
-      }
-
-      .switch::after {
-        content: "";
-        position: absolute;
-        top: 3px;
-        left: 3px;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        background: var(--ph-muted);
-        transition: transform 0.15s;
-      }
-
-      [aria-checked="true"] .switch {
-        background: var(--ph-primary);
-      }
-
-      [aria-checked="true"] .switch::after {
-        background: var(--ph-on-primary);
-        transform: translateX(16px);
       }
 
       main {
@@ -605,9 +575,30 @@ export class PicnicHaPanel extends LitElement {
               </div>
               <span class="switch"></span>
             </button>`}
+        <button @click=${this.openHidden}>
+          ${this.localize("hidden_aisles")}
+          <div class="muted one-line">${this.hiddenSummary()}</div>
+        </button>
       </div>
     `;
   }
+
+  /** "Vins, bières & apéritif, Bébé, Tic Tac" */
+  private hiddenSummary(): string {
+    const { aisles, hiding } = this.data!;
+    const names = [
+      ...aisles.filter((aisle) => hiding.aisles.includes(aisle.id)).map((aisle) => aisle.name),
+      ...hiding.sections.map((section) => section.name),
+      ...hiding.words,
+    ];
+
+    return names.length ? names.join(", ") : this.localize("hidden_none");
+  }
+
+  private openHidden = () => {
+    this.menu = false;
+    this.open({ kind: "hidden" });
+  };
 
   private renderPage() {
     if (this.error) {
@@ -763,6 +754,10 @@ export class PicnicHaPanel extends LitElement {
 
     if (dialog.kind === "slot") {
       return html`<ph-slot-dialog .ctx=${ctx} @dialog-closed=${this.close}></ph-slot-dialog>`;
+    }
+
+    if (dialog.kind === "hidden") {
+      return html`<ph-hidden-dialog .ctx=${ctx} @dialog-closed=${this.close}></ph-hidden-dialog>`;
     }
 
     if (dialog.kind === "product") {

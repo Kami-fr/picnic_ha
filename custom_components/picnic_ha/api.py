@@ -464,6 +464,13 @@ class PicnicClient:
 
         return await self._page("search-page-root", aisles_from_page)
 
+    async def get_sections(self, aisle_id: str) -> list[Aisle]:
+        """Return the sections of an aisle, in the order of the app."""
+
+        return await self._page(
+            f"L1-category-page-root?category_id={quote(aisle_id)}", aisles_from_page
+        )
+
     async def get_section(
         self, section_id: str, family_id: str | None = None
     ) -> list[Product]:

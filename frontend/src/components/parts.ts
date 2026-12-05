@@ -2,7 +2,7 @@ import { html, nothing, svg, type TemplateResult } from "lit";
 
 import type { Context } from "../context";
 import type { Formatter } from "../services/format";
-import { kindOf } from "../services/list";
+import { hiddenBy, kindOf, type Sorted } from "../services/list";
 import { counted, type Localizer } from "../services/localize";
 import type { Product } from "../types";
 
@@ -71,22 +71,60 @@ export function kindChip(
     : html`<span class="chip missing">${localize(`kind_${kind}`)}</span>`;
 }
 
-/** How many products the vegetarian mode is about, to show them or hide them again. */
+/** Why the household does not see it: the aisle, the section or the word. */
+export function hiddenChip(
+  product: Product,
+  { state }: Context,
+): TemplateResult | typeof nothing {
+  const reason = hiddenBy(product, state);
+
+  return reason === null ? nothing : html`<span class="chip missing">${reason}</span>`;
+}
+
+/** How many products are put aside, to show them in their sections or hide them again. */
 export function hiddenLine(
-  count: number,
+  { notVegetarian, hidden }: Sorted,
   showAll: boolean,
   { format, localize }: Context,
   toggle: () => void,
 ): TemplateResult | typeof nothing {
+  const count = notVegetarian.length + hidden.length;
+  const why = !hidden.length
+    ? "vegetarian"
+    : notVegetarian.length
+      ? "hidden_by_both"
+      : "hidden_aisles";
+
   return count === 0
     ? nothing
     : html`<div class="card row hidden-line">
         <div class="grow">
-          <div>${counted(localize, format.language, showAll ? "revealed" : "hidden", count)}</div>
-          <div class="muted">${localize("vegetarian")}</div>
+          <div>${counted(localize, format.language, "hidden", count)}</div>
+          <div class="muted">${localize(why)}</div>
         </div>
         <button class="button soft" aria-pressed=${showAll ? "true" : "false"} @click=${toggle}>
           ${localize(showAll ? "hide" : "show")}
         </button>
       </div>`;
+}
+
+/** What is put aside, once shown: the non vegetarian, then the household's own choice. */
+export function hiddenSections(
+  { notVegetarian, hidden }: Sorted,
+  showAll: boolean,
+  { localize }: Context,
+  row: (product: Product) => TemplateResult,
+): TemplateResult | typeof nothing {
+  if (!showAll) {
+    return nothing;
+  }
+
+  const section = (title: string, products: Product[]) =>
+    products.length
+      ? html`<div class="section">${title} · ${products.length}</div>
+          <div class="card">${products.map(row)}</div>`
+      : nothing;
+
+  return html`${section(localize("not_vegetarian"), notVegetarian)}
+  ${section(localize("hidden_aisles"), hidden)}`;
 }

@@ -5,7 +5,16 @@ import { customElement, property } from "lit/decorators.js";
 import type { Context } from "../context";
 import { sharedStyles } from "../styles";
 import type { Product } from "../types";
-import { details, icon, kindChip, newChip, photo, promotionChip, stockChip } from "./parts";
+import {
+  details,
+  hiddenChip,
+  icon,
+  kindChip,
+  newChip,
+  photo,
+  promotionChip,
+  stockChip,
+} from "./parts";
 
 /** A product of the catalogue: the star keeps it, the plus puts it in the cart. */
 @customElement("ph-product-row")
@@ -46,7 +55,7 @@ export class PhProductRow extends LitElement {
             <div class="name two">${product.name}</div>
             ${details(product, format)} ${promotionChip(product, format)}
             ${newChip(product, localize)} ${stockChip(product, localize)}
-            ${kindChip(product, this.ctx)}
+            ${kindChip(product, this.ctx)} ${hiddenChip(product, this.ctx)}
           </div>
         </button>
         <button
