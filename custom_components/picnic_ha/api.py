@@ -28,10 +28,12 @@ import aiohttp
 from .models import (
     Aisle,
     Cart,
+    DeliveryPosition,
     DeliverySummary,
     Product,
     ProductPage,
     aisles_from_page,
+    delivered_products,
     product_page,
     products_from_page,
 )
@@ -504,4 +506,24 @@ class PicnicClient:
 
         answer = await self._request("POST", "/deliveries/summary", statuses or [])
         items = answer.data if isinstance(answer.data, list) else []
-        return [DeliverySummary.from_api(item) for item in items]
+        return [
+            delivery
+            for item in items
+            if (delivery := DeliverySummary.from_api(item)) is not None
+        ]
+
+    async def get_delivered_products(self, delivery_id: str) -> dict[str, int]:
+        """Return how many of each product a delivery brought."""
+
+        answer = await self._request(
+            "GET", f"/deliveries/{quote(delivery_id, safe='')}"
+        )
+        return delivered_products(answer.data)
+
+    async def get_delivery_position(self, delivery_id: str) -> DeliveryPosition:
+        """Return where a delivery stands; Picnic tracks it only on its day."""
+
+        answer = await self._request(
+            "GET", f"/deliveries/{quote(delivery_id, safe='')}/position"
+        )
+        return DeliveryPosition.from_api(answer.data)

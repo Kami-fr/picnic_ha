@@ -53,8 +53,82 @@
           "message": {
             "state": {
               "delivery": "Picnic delivery",
-              "last_call": "Last hour to order from Picnic"
+              "last_call": "Last hour to order from Picnic",
+              "ordered": "Picnic delivery (ordered)"
             }
+          }
+        }
+      }
+    },
+    "event": {
+      "delivery_step": {
+        "name": "Delivery step",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ordered": "Ordered",
+              "arrival_window": "Arrival window",
+              "on_the_way": "On the way",
+              "delivered": "Delivered",
+              "cancelled": "Cancelled"
+            }
+          },
+          "slot_start": {
+            "name": "Slot start"
+          },
+          "slot_end": {
+            "name": "Slot end"
+          },
+          "arrival_start": {
+            "name": "Arrival from"
+          },
+          "arrival_end": {
+            "name": "Arrival until"
+          },
+          "total": {
+            "name": "Total"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "next_delivery": {
+        "name": "Next delivery",
+        "state_attributes": {
+          "slot_start": {
+            "name": "Slot start"
+          },
+          "slot_end": {
+            "name": "Slot end"
+          },
+          "arrival_start": {
+            "name": "Arrival from"
+          },
+          "arrival_end": {
+            "name": "Arrival until"
+          },
+          "total": {
+            "name": "Total"
+          }
+        }
+      },
+      "last_delivery": {
+        "name": "Last delivery",
+        "state_attributes": {
+          "slot_start": {
+            "name": "Slot start"
+          },
+          "slot_end": {
+            "name": "Slot end"
+          },
+          "arrival_start": {
+            "name": "Arrival from"
+          },
+          "arrival_end": {
+            "name": "Arrival until"
+          },
+          "total": {
+            "name": "Total"
           }
         }
       }

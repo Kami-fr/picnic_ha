@@ -5,8 +5,8 @@ grocery delivery service. It goes further than the built-in `picnic`
 integration: choose the right product when searching, fill the cart from a
 usual shopping list, follow purchase history, and see delivery slots.
 
-> **Status: early development.** The panel, the usual list, the calendar and the
-> two actions work. The API was checked on a real French account first
+> **Status: early development.** The panel, the usual list, the calendar, the
+> delivery entities and the two actions work. The API was checked on a real French account first
 > (`docs/probe.md`).
 
 ## Installation
@@ -75,6 +75,47 @@ holds two events once a slot is chosen: the delivery, and the last hour to
 order for it, to be reminded by an automation. The cart is read every hour, so
 a slot chosen in the Picnic app shows up too.
 
+Once ordered, a delivery stays in the calendar as *Picnic delivery (ordered)*,
+on its slot, then on the arrival window Picnic announces on the day.
+
+## Deliveries
+
+Their ids follow the language of the house, like the calendar's.
+
+- `sensor.picnic_ha_next_delivery`: when the next delivery arrives, the
+  announced arrival window once known, the slot before that.
+- `sensor.picnic_ha_last_delivery`: when the last one came.
+- `event.picnic_ha_delivery_step`: an event at each step of a delivery,
+  `ordered`, `arrival_window`, `on_the_way`, `delivered` or `cancelled`, to
+  start an automation from.
+
+Each carries `slot_start`, `slot_end`, `arrival_start`, `arrival_end` and the
+`total` in euros. The deliveries are read with the cart, every hour, and every
+ten minutes from three hours before a slot until an hour after it. A step is
+told once, even across a restart; what happened before the integration was set
+up is not.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.picnic_ha_delivery_step
+    not_from: unavailable
+conditions:
+  - condition: state
+    entity_id: event.picnic_ha_delivery_step
+    attribute: event_type
+    state: on_the_way
+actions:
+  - action: notify.notify
+    data:
+      message: >-
+        Picnic is on the way, arrival from
+        {{ as_timestamp(trigger.to_state.attributes.arrival_start) | timestamp_custom('%H:%M') }}.
+```
+
+What each delivery of the last year brought is read once, a few deliveries an
+hour, for the purchase history of the usual products.
+
 ## Actions
 
 ### Searching products
@@ -133,8 +174,7 @@ delivery slots are not in it. Read it before posting it all the same.
 
 ## Planned features
 
-1. Purchase history: last purchase and purchase frequency sensors.
-2. An event entity for the steps of a delivery.
+1. Purchase history shown with the usual products: last purchase and how often.
 
 Placing the order and paying stay in the Picnic app.
 

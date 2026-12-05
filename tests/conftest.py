@@ -31,9 +31,12 @@ from custom_components.picnic_ha.models import (
     Aisle,
     Cart,
     CartArticle,
+    DeliveryPosition,
+    DeliverySummary,
     Place,
     Product,
     ProductPage,
+    delivered_products,
 )
 from custom_components.picnic_ha.usual import UsualProduct
 
@@ -104,6 +107,74 @@ def cart_answer() -> dict[str, Any]:
         "delivery_slots": [slot("slot-a", 4), slot("slot-b", 5, available=False)],
         "selected_slot": {"slot_id": "slot-b", "state": "IMPLICIT"},
         "state_token": "not-a-real-token",
+    }
+
+
+def delivery_answer(
+    delivery_id: str,
+    status: str,
+    day: int,
+    *,
+    month: int = 12,
+    arrival: tuple[str, str] | None = None,
+    delivered: tuple[str, str] | None = None,
+) -> dict[str, Any]:
+    """Return a delivery of the list, on a day of December 2026 by default.
+
+    The shape is the one the maintained libraries read; the French account had
+    no delivery yet to copy one from.
+    """
+
+    def at(hour: str) -> str:
+        return f"2026-{month:02d}-{day:02d}T{hour}:00.000+01:00"
+
+    answer: dict[str, Any] = {
+        "delivery_id": delivery_id,
+        "creation_time": f"2026-{month:02d}-01T10:00:00.000+01:00",
+        "slot": {
+            "slot_id": f"slot-{delivery_id}",
+            "window_start": at("19:50"),
+            "window_end": at("21:40"),
+            "cut_off_time": f"2026-{month:02d}-{day - 1:02d}T23:00:00.000+01:00",
+        },
+        "status": status,
+        "orders": [
+            {
+                "type": "ORDER",
+                "id": f"order-{delivery_id}",
+                "creation_time": f"2026-{month:02d}-01T10:00:00.000+01:00",
+                "total_price": 4250,
+                "status": status,
+                "cancellation_time": None,
+            }
+        ],
+    }
+    if arrival:
+        answer["eta2"] = {"start": at(arrival[0]), "end": at(arrival[1])}
+    if delivered:
+        answer["delivery_time"] = {"start": at(delivered[0]), "end": at(delivered[1])}
+    return answer
+
+
+def delivery_detail(
+    *orders: list[dict[str, Any]], cancelled: int = -1
+) -> dict[str, Any]:
+    """Return the detail of a delivery: its orders, each with its lines."""
+
+    return {
+        "type": "DELIVERY",
+        "orders": [
+            {
+                "type": "ORDER",
+                "id": f"order-{number}",
+                "items": lines,
+                "status": "CANCELLED" if number == cancelled else "COMPLETED",
+                "decorator_overrides": {},
+            }
+            for number, lines in enumerate(orders)
+        ],
+        "returned_containers": [],
+        "parcels": [],
     }
 
 
@@ -269,6 +340,11 @@ class FakeCartClient(PicnicClient):
         self.pages: list[str] = []
         self.slot: str | None = None
         self.error: Exception | None = None
+        #: Raw answers, read as the real client reads them.
+        self.deliveries: list[dict[str, Any]] = []
+        self.details: dict[str, dict[str, Any] | Exception] = {}
+        self.positions: dict[str, dict[str, Any] | Exception] = {}
+        self.asked: list[str] = []
 
     async def search(self, term: str) -> list[Product]:
         """Return the products the test decided."""
@@ -358,3 +434,34 @@ class FakeCartClient(PicnicClient):
         return ProductPage(
             self.places.get(product_id), self.ingredients.get(product_id, "")
         )
+
+    async def get_deliveries(
+        self, statuses: list[str] | None = None
+    ) -> list[DeliverySummary]:
+        """Return the deliveries the test decided."""
+
+        if self.error is not None:
+            raise self.error
+        return [
+            found
+            for raw in self.deliveries
+            if (found := DeliverySummary.from_api(raw)) is not None
+        ]
+
+    async def get_delivered_products(self, delivery_id: str) -> dict[str, int]:
+        """Return what a delivery brought."""
+
+        self.asked.append(f"detail {delivery_id}")
+        found = self.details.get(delivery_id)
+        if isinstance(found, Exception):
+            raise found
+        return delivered_products(found)
+
+    async def get_delivery_position(self, delivery_id: str) -> DeliveryPosition:
+        """Return where a delivery stands."""
+
+        self.asked.append(f"position {delivery_id}")
+        found = self.positions.get(delivery_id, {})
+        if isinstance(found, Exception):
+            raise found
+        return DeliveryPosition.from_api(found)

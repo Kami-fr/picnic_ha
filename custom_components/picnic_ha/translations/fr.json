@@ -53,8 +53,82 @@
           "message": {
             "state": {
               "delivery": "Livraison Picnic",
-              "last_call": "Dernière heure pour commander chez Picnic"
+              "last_call": "Dernière heure pour commander chez Picnic",
+              "ordered": "Livraison Picnic commandée"
             }
+          }
+        }
+      }
+    },
+    "event": {
+      "delivery_step": {
+        "name": "Étape de livraison",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ordered": "Commandée",
+              "arrival_window": "Heure d'arrivée",
+              "on_the_way": "En route",
+              "delivered": "Livrée",
+              "cancelled": "Annulée"
+            }
+          },
+          "slot_start": {
+            "name": "Début du créneau"
+          },
+          "slot_end": {
+            "name": "Fin du créneau"
+          },
+          "arrival_start": {
+            "name": "Arrivée à partir de"
+          },
+          "arrival_end": {
+            "name": "Arrivée jusqu'à"
+          },
+          "total": {
+            "name": "Total"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "next_delivery": {
+        "name": "Prochaine livraison",
+        "state_attributes": {
+          "slot_start": {
+            "name": "Début du créneau"
+          },
+          "slot_end": {
+            "name": "Fin du créneau"
+          },
+          "arrival_start": {
+            "name": "Arrivée à partir de"
+          },
+          "arrival_end": {
+            "name": "Arrivée jusqu'à"
+          },
+          "total": {
+            "name": "Total"
+          }
+        }
+      },
+      "last_delivery": {
+        "name": "Dernière livraison",
+        "state_attributes": {
+          "slot_start": {
+            "name": "Début du créneau"
+          },
+          "slot_end": {
+            "name": "Fin du créneau"
+          },
+          "arrival_start": {
+            "name": "Arrivée à partir de"
+          },
+          "arrival_end": {
+            "name": "Arrivée jusqu'à"
+          },
+          "total": {
+            "name": "Total"
           }
         }
       }

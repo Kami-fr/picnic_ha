@@ -4,6 +4,19 @@
       "delivery": {
         "default": "mdi:truck-delivery"
       }
+    },
+    "event": {
+      "delivery_step": {
+        "default": "mdi:truck-fast"
+      }
+    },
+    "sensor": {
+      "next_delivery": {
+        "default": "mdi:truck-delivery"
+      },
+      "last_delivery": {
+        "default": "mdi:package-variant-closed-check"
+      }
     }
   },
   "services": {

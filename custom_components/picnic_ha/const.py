@@ -27,4 +27,4 @@ PANEL_TITLE: Final = DEVICE_NAME
 PANEL_ICON: Final = "mdi:basket"
 PANEL_URL: Final = "picnic-ha"
 
-PLATFORMS: Final = [Platform.CALENDAR]
+PLATFORMS: Final = [Platform.CALENDAR, Platform.EVENT, Platform.SENSOR]

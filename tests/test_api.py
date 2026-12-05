@@ -28,7 +28,7 @@ from custom_components.picnic_ha.api import (
 )
 from custom_components.picnic_ha.models import ProductPage
 
-from .conftest import cart_answer, search_answer
+from .conftest import article, cart_answer, delivery_detail, search_answer
 
 Handler = Callable[[web.Request], Any]
 
@@ -253,6 +253,29 @@ async def test_deliveries(picnic) -> None:
 
     assert [d.delivery_id for d in deliveries] == ["d1"]
     assert fake.requests[0]["json"] == ["CURRENT"]
+
+
+async def test_a_delivery_and_where_it_stands(picnic) -> None:
+    fake, client, _ = picnic
+    fake.routes["GET", "/api/15/deliveries/d 1"] = answer(
+        delivery_detail([article("s1", "Lait", 109, 2), article("s2", "Riz", 99, 1)])
+    )
+    fake.routes["GET", "/api/15/deliveries/d 1/position"] = answer(
+        {
+            "eta_window": {
+                "start": "2026-12-10T20:10:00.000+01:00",
+                "end": "2026-12-10T20:30:00.000+01:00",
+            },
+            "scenario_in_progress": True,
+        }
+    )
+
+    assert await client.get_delivered_products("d 1") == {"s1": 2, "s2": 1}
+    position = await client.get_delivery_position("d 1")
+
+    assert position.on_the_way is True
+    assert position.eta_end == datetime.fromisoformat("2026-12-10T20:30:00+01:00")
+    assert fake.requests[0]["path"] == "/api/15/deliveries/d%201"
 
 
 async def test_refused_token(picnic) -> None:

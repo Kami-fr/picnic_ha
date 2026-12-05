@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import PicnicAuthError, PicnicClient, PicnicError, PicnicResponseError
 from .const import DOMAIN
+from .deliveries import CLOSE_EVERY, Deliveries
 from .diet import COUNTRIES, is_doubtful, kind_of, kind_of_name
 from .equivalents import Equivalent, best_equivalent, closest, compare
 from .models import Aisle, Cart, Product
@@ -121,6 +122,7 @@ class Account:
         self._ingredients_store: Store[dict[str, str]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.ingredients"
         )
+        self.deliveries = Deliveries(hass, entry.entry_id, client, self._changed)
 
     # Life
 
@@ -131,6 +133,7 @@ class Account:
             self.items = [UsualProduct.from_dict(item) for item in data["items"]]
             self.vegetarian = data.get("vegetarian", False)
         self._ingredients = await self._ingredients_store.async_load() or {}
+        await self.deliveries.async_load()
         if data := await self._catalogue_store.async_load():
             self.aisles = [Aisle(**aisle) for aisle in data["aisles"]]
             self._products = {
@@ -143,22 +146,41 @@ class Account:
 
     @callback
     def async_start(self) -> CALLBACK_TYPE:
-        """Read the cart now and every hour, and the prices once a day."""
+        """Read the cart now and every hour, and the prices once a day.
+
+        Around a delivery, the deliveries are read every ten minutes.
+        """
 
         @callback
         def poll(now: datetime | None = None) -> None:
             self._in_background(self._async_poll(), "poll")
 
+        @callback
+        def follow(now: datetime) -> None:
+            if self.deliveries.is_close(now):
+                self._in_background(self._async_follow(), "delivery")
+
         poll()
-        return async_track_time_interval(
+        stop_poll = async_track_time_interval(
             self._hass, poll, CART_EVERY, cancel_on_shutdown=True
         )
+        stop_follow = async_track_time_interval(
+            self._hass, follow, CLOSE_EVERY, cancel_on_shutdown=True
+        )
+
+        @callback
+        def stop() -> None:
+            stop_poll()
+            stop_follow()
+
+        return stop
 
     async def async_unload(self) -> None:
         """Write what still waits to be, and say that this is over."""
 
         await self._list_store.async_save(self._list_data())
         await self._ingredients_store.async_save(self._ingredients_data())
+        await self.deliveries.async_save()
         self.closed = True
         self._changed()
 
@@ -168,6 +190,7 @@ class Account:
         await self._list_store.async_remove()
         await self._catalogue_store.async_remove()
         await self._ingredients_store.async_remove()
+        await self.deliveries.async_remove()
 
     @callback
     def async_listen(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
@@ -354,6 +377,11 @@ class Account:
     async def _async_poll(self) -> None:
         try:
             await self.async_read_cart()
+            try:
+                await self.deliveries.async_read()
+            except PicnicResponseError as err:
+                # The prices are worth reading all the same.
+                _LOGGER.warning("Could not read the deliveries: %s", err)
             if (
                 self._attempted_at is None
                 or dt_util.utcnow() - self._attempted_at >= REFRESH_EVERY
@@ -363,6 +391,14 @@ class Account:
             self._entry.async_start_reauth(self._hass)
         except PicnicError as err:
             _LOGGER.warning("Could not read the cart or the prices: %s", err)
+
+    async def _async_follow(self) -> None:
+        try:
+            await self.deliveries.async_read()
+        except PicnicAuthError:
+            self._entry.async_start_reauth(self._hass)
+        except PicnicError as err:
+            _LOGGER.warning("Could not read the deliveries: %s", err)
 
     def _keep_what_was_not_read(
         self, products: dict[str, Product], sections: set[str | None]

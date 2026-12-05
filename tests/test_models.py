@@ -103,7 +103,7 @@ def test_delivery_summary() -> None:
     assert summary.status == "COMPLETED"
     assert summary.window_start is not None
     assert summary.window_end is None
-    assert DeliverySummary.from_api("?") == DeliverySummary(None, None, None, None)
+    assert DeliverySummary.from_api("?") is None
 
 
 def test_what_is_written_around_a_tile_belongs_to_it() -> None:

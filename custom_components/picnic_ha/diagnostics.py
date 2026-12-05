@@ -26,6 +26,7 @@ async def async_get_config_entry_diagnostics(
         "country": entry.data[CONF_COUNTRY_CODE],
         "account": account.diagnostics(),
         "cart": _cart(account.cart) if account.cart else None,
+        "deliveries": account.deliveries.diagnostics(),
         "picnic": {
             "pause_seconds": round(client.pause),
             "failures": list(client.failures),

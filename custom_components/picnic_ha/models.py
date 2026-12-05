@@ -426,6 +426,40 @@ class DeliverySlot:
         )
 
 
+def _articles(order: dict[str, Any]) -> list[CartArticle]:
+    """Read the products of a cart or of a placed order: their lines are alike."""
+
+    overrides = order.get("decorator_overrides")
+    overrides = overrides if isinstance(overrides, dict) else {}
+    articles = []
+    in_lines = [
+        (line, node) for line in _dicts(order.get("items")) for node in walk(line)
+    ]
+    for line, node in in_lines:
+        if node.get("type") != "ORDER_ARTICLE" or not _str(node.get("id")):
+            continue
+        promotion = _decorator(line, "PROMO").get("text")
+        free = _decorator(line, "PRICE").get("display_price") == 0
+        image_ids = node.get("image_ids")
+        # The overrides are what the app's basket shows, so they win.
+        quantity = _quantity(overrides.get(node["id"]))
+        articles.append(
+            CartArticle(
+                id=node["id"],
+                name=_str(node.get("name")),
+                price=0 if free else _int(node.get("price")),
+                quantity=quantity or _quantity(node.get("decorators")),
+                unit_quantity=_str(node.get("unit_quantity")),
+                image_id=_str(image_ids[0])
+                if isinstance(image_ids, list) and image_ids
+                else None,
+                promotion=_str(promotion),
+                fixed=bool(_decorator(node, "IMMUTABLE")),
+            )
+        )
+    return articles
+
+
 @dataclass(frozen=True)
 class Cart:
     """The cart, as `GET /cart` and every cart change return it.
@@ -468,34 +502,7 @@ class Cart:
 
         if not isinstance(data, dict):
             return cls()
-        overrides = data.get("decorator_overrides")
-        overrides = overrides if isinstance(overrides, dict) else {}
-        articles = []
-        in_lines = [
-            (line, node) for line in _dicts(data.get("items")) for node in walk(line)
-        ]
-        for line, node in in_lines:
-            if node.get("type") != "ORDER_ARTICLE" or not _str(node.get("id")):
-                continue
-            promotion = _decorator(line, "PROMO").get("text")
-            free = _decorator(line, "PRICE").get("display_price") == 0
-            image_ids = node.get("image_ids")
-            # The overrides are what the app's basket shows, so they win.
-            quantity = _quantity(overrides.get(node["id"]))
-            articles.append(
-                CartArticle(
-                    id=node["id"],
-                    name=_str(node.get("name")),
-                    price=0 if free else _int(node.get("price")),
-                    quantity=quantity or _quantity(node.get("decorators")),
-                    unit_quantity=_str(node.get("unit_quantity")),
-                    image_id=_str(image_ids[0])
-                    if isinstance(image_ids, list) and image_ids
-                    else None,
-                    promotion=_str(promotion),
-                    fixed=bool(_decorator(node, "IMMUTABLE")),
-                )
-            )
+        articles = _articles(data)
         slots = [
             slot
             for raw in data.get("delivery_slots") or []
@@ -516,28 +523,102 @@ class Cart:
         )
 
 
+def _window(value: Any) -> tuple[datetime | None, datetime | None]:
+    """Read a window `{start, end}`; both or neither."""
+
+    value = value if isinstance(value, dict) else {}
+    start, end = _datetime(value.get("start")), _datetime(value.get("end"))
+    return (start, end) if start and end else (None, None)
+
+
 @dataclass(frozen=True)
 class DeliverySummary:
-    """A delivery in the list of deliveries.
+    """A delivery in the list of deliveries; prices in cents.
 
     Read from the two maintained libraries: the French account had no delivery
-    yet when this was written, so only the fields they agree on are kept.
+    yet when this was written. `status` is `CURRENT` until it is delivered
+    (`COMPLETED`) or `CANCELLED`. `eta_*` is the window Picnic announces on the
+    day, `delivered_*` when it came.
     """
 
-    delivery_id: str | None
+    delivery_id: str
     status: str | None
-    window_start: datetime | None
-    window_end: datetime | None
+    slot_id: str | None = None
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    cut_off_time: datetime | None = None
+    eta_start: datetime | None = None
+    eta_end: datetime | None = None
+    delivered_start: datetime | None = None
+    delivered_end: datetime | None = None
+    total_price: int | None = None
+
+    @property
+    def delivered_at(self) -> datetime | None:
+        """Return when it came, or the start of its slot."""
+
+        return self.delivered_start or self.window_start
 
     @classmethod
-    def from_api(cls, data: Any) -> DeliverySummary:
-        """Read a delivery summary."""
+    def from_api(cls, data: Any) -> DeliverySummary | None:
+        """Read a delivery summary; `None` without an id."""
 
         data = data if isinstance(data, dict) else {}
+        if not (delivery_id := _str(data.get("delivery_id")) or _str(data.get("id"))):
+            return None
         slot = data.get("slot") if isinstance(data.get("slot"), dict) else {}
+        prices = [
+            _int(order.get("total_price")) for order in _dicts(data.get("orders"))
+        ]
+        eta_start, eta_end = _window(data.get("eta2"))
+        delivered_start, delivered_end = _window(data.get("delivery_time"))
         return cls(
-            delivery_id=_str(data.get("delivery_id")),
+            delivery_id=delivery_id,
             status=_str(data.get("status")),
+            slot_id=_str(slot.get("slot_id")),
             window_start=_datetime(slot.get("window_start")),
             window_end=_datetime(slot.get("window_end")),
+            cut_off_time=_datetime(slot.get("cut_off_time")),
+            eta_start=eta_start,
+            eta_end=eta_end,
+            delivered_start=delivered_start,
+            delivered_end=delivered_end,
+            total_price=sum(price for price in prices if price is not None)
+            if any(price is not None for price in prices)
+            else None,
         )
+
+
+def delivered_products(data: Any) -> dict[str, int]:
+    """Return how many of each product a delivery brought, from its detail.
+
+    Every order of the delivery counts: a second order can be added to the same
+    slot before its cut-off.
+    """
+
+    data = data if isinstance(data, dict) else {}
+    counts: dict[str, int] = {}
+    for order in _dicts(data.get("orders")):
+        if order.get("status") == "CANCELLED":
+            continue
+        for article in _articles(order):
+            counts[article.id] = counts.get(article.id, 0) + (article.quantity or 1)
+    return counts
+
+
+@dataclass(frozen=True)
+class DeliveryPosition:
+    """Where a delivery stands on its day, once Picnic tracks it."""
+
+    eta_start: datetime | None
+    eta_end: datetime | None
+    #: The driver is on the way.
+    on_the_way: bool
+
+    @classmethod
+    def from_api(cls, data: Any) -> DeliveryPosition:
+        """Read a position; nothing known if the answer is not one."""
+
+        data = data if isinstance(data, dict) else {}
+        eta_start, eta_end = _window(data.get("eta_window"))
+        return cls(eta_start, eta_end, data.get("scenario_in_progress") is True)
