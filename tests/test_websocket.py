@@ -488,6 +488,7 @@ async def test_a_product_sheet(panel: Panel, monkeypatch: pytest.MonkeyPatch) ->
             ),
         ),
         alternatives=tuple(others),
+        images=("front", "back"),
     )
     client.ingredients["s9"] = "Farine, jambon"
     client.places["s9"] = Place("578", "5780", "57800")
@@ -496,6 +497,10 @@ async def test_a_product_sheet(panel: Panel, monkeypatch: pytest.MonkeyPatch) ->
     sheet = (await panel.send("product", product_id="s9"))["result"]
 
     assert sheet["place"] == {"aisle_id": "578", "section_id": "5780"}
+    assert [url.rsplit("/", 2)[1:] for url in sheet["images"]] == [
+        ["front", "large.png"],
+        ["back", "large.png"],
+    ]
 
     assert sheet["highlights"] == ["Pâte **fine**"]
     assert (sheet["contains"], sheet["may_contain"]) == (["Gluten"], [])

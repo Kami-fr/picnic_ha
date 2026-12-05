@@ -361,6 +361,7 @@ def describe_sheet(account: Account, sheet: ProductSheet) -> Message:
             for section in sheet.sections
         ],
         "alternatives": [describe(account, product) for product in sheet.alternatives],
+        "images": [account.client.image_url(image, "large") for image in sheet.images],
         "place": None
         if sheet.place is None
         else {"aisle_id": sheet.place.aisle_id, "section_id": sheet.place.section_id},

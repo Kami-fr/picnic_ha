@@ -223,6 +223,16 @@ export const sharedStyles = css`
   }
 
   /* A product's picture and name: touched, they open its window. */
+  /** A picture that opens large. */
+  .zoom {
+    flex: none;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    cursor: zoom-in;
+  }
+
   /** An on / off switch, inside whatever has its aria-checked. */
   .switch {
     position: relative;

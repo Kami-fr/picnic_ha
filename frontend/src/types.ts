@@ -50,6 +50,8 @@ export interface ProductSheet {
   /** Picnic's first alternatives. */
   alternatives: Product[];
   place: { aisle_id: string; section_id: string } | null;
+  /** Large pictures, in the order of Picnic's gallery. */
+  images: string[];
 }
 
 export interface NewProducts {

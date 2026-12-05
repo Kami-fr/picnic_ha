@@ -281,6 +281,24 @@ def test_a_product_sheet() -> None:
     page = {
         "body": [
             block("product-details-page-root-main-container", text("Pizza")),
+            *(
+                {
+                    "id": f"main-image_{index - 1}",
+                    "analytics": {
+                        "contexts": [
+                            {
+                                "data": {
+                                    "type": "image_gallery",
+                                    "image_id": image,
+                                    "index": index,
+                                }
+                            },
+                            {"data": {"selling_unit_id": "s1"}},
+                        ]
+                    },
+                }
+                for image, index in (("back", 2), ("front", 1))
+            ),
             block(
                 "product-page-highlights",
                 {"type": "ICON"},
@@ -321,6 +339,7 @@ def test_a_product_sheet() -> None:
     sheet = sheet_from_page(page)
 
     assert sheet.highlights == ("Pâte **fine**", "Prête en **12 min**")
+    assert sheet.images == ("front", "back")
     assert sheet.description == "Une pâte fine."
     assert (sheet.contains, sheet.may_contain) == (
         ("Gluten", "Lait"),

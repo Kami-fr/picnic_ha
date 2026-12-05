@@ -402,6 +402,8 @@ class ProductSheet:
     alternatives: tuple[Product, ...] = ()
     #: Where the product stands, from the same page.
     place: Place | None = None
+    #: The ids of its pictures, in the order of the page's gallery.
+    images: tuple[str, ...] = ()
 
 
 #: The titles over the allergens, in the languages Picnic speaks.
@@ -491,6 +493,21 @@ def _allergens(node: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
     return tuple(contains), tuple(may_contain)
 
 
+def _images(page: Any) -> tuple[str, ...]:
+    """Return the pictures of the gallery, said by its widgets' analytics."""
+
+    found: dict[str, int] = {}
+    for node in walk(page):
+        data = node.get("data")
+        if (
+            isinstance(data, dict)
+            and data.get("type") == "image_gallery"
+            and (image_id := _str(data.get("image_id")))
+        ):
+            found.setdefault(image_id, _int(data.get("index")) or 0)
+    return tuple(sorted(found, key=found.__getitem__))
+
+
 def sheet_from_page(page: Any) -> ProductSheet:
     """Read what a product's page tells about it; blanks for what it leaves out."""
 
@@ -503,6 +520,7 @@ def sheet_from_page(page: Any) -> ProductSheet:
         may_contain=may_contain,
         sections=tuple(_sections(_node(page, "accordion-list"))),
         alternatives=tuple(products_from_page(alternatives) if alternatives else ()),
+        images=_images(page),
     )
 
 

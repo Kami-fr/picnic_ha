@@ -13,6 +13,7 @@ import {
   stockChip,
 } from "../components/parts";
 import "../components/ph-dialog";
+import "../components/ph-photo-viewer";
 import "../components/ph-product-sheet";
 import type { Context } from "../context";
 import { brandOf, withWord } from "../services/list";
@@ -37,6 +38,9 @@ export class PhProductDialog extends LitElement {
 
   /** Undefined while it is being read. */
   @state() private place?: Place | null;
+
+  /** Its pictures, over everything. */
+  @state() private zoomed = false;
 
   public static styles = [
     sharedStyles,
@@ -101,6 +105,7 @@ export class PhProductDialog extends LitElement {
     if (changed.get("product")) {
       this.hiding = false;
       this.place = undefined;
+      this.zoomed = false;
     }
   }
 
@@ -122,7 +127,13 @@ export class PhProductDialog extends LitElement {
     return html`
       <ph-dialog .heading=${localize("sheet")} .closeLabel=${localize("close")}>
         <div class="row">
-          ${photo(product.image_url, "large")}
+          <button
+            class="zoom"
+            aria-label=${localize("photo_open")}
+            @click=${() => (this.zoomed = true)}
+          >
+            ${photo(product.image_url, "large")}
+          </button>
           <div class="grow">
             <div class="name two">${product.name}</div>
             ${details(product, format)}
@@ -160,6 +171,14 @@ export class PhProductDialog extends LitElement {
           </button>
         </div>
       </ph-dialog>
+      ${this.zoomed
+        ? html`<ph-photo-viewer
+            .ctx=${this.ctx}
+            .productId=${product.id}
+            .fallback=${product.image_url}
+            @viewer-closed=${() => (this.zoomed = false)}
+          ></ph-photo-viewer>`
+        : nothing}
     `;
   }
 

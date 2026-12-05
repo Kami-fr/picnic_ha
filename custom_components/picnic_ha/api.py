@@ -46,7 +46,7 @@ APP_URL = "https://picnic.app/{country}"
 #: Product pictures, readable without logging in.
 IMAGE_URL = (
     "https://storefront-prod.{country}.picnicinternational.com"
-    "/static/images/{image_id}/medium.png"
+    "/static/images/{image_id}/{size}.png"
 )
 CLIENT_ID = 30100
 # The app's identity, as the two maintained libraries send it.
@@ -491,10 +491,15 @@ class PicnicClient:
             product_page,
         )
 
-    def image_url(self, image_id: str) -> str:
-        """Return the address of a product picture; nothing is sent."""
+    def image_url(self, image_id: str, size: str = "medium") -> str:
+        """Return the address of a product picture; nothing is sent.
 
-        return IMAGE_URL.format(country=self._country, image_id=quote(image_id))
+        "medium" for a list; "large", a quarter of a megabyte, to look closer.
+        """
+
+        return IMAGE_URL.format(
+            country=self._country, image_id=quote(image_id), size=size
+        )
 
     async def product_id_from_gtin(self, gtin: str) -> str | None:
         """Follow the app's barcode link until it names a product."""

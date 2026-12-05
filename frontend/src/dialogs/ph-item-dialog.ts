@@ -4,6 +4,7 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import { details, icon, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-dialog";
+import "../components/ph-photo-viewer";
 import "../components/ph-product-sheet";
 import type { Context } from "../context";
 import { taken } from "../services/list";
@@ -20,6 +21,9 @@ export class PhItemDialog extends LitElement {
 
   /** The name at home is changed behind « … ». */
   @state() private renaming = false;
+
+  /** Its pictures, over everything. */
+  @state() private zoomed = false;
 
   public static styles = [
     sharedStyles,
@@ -120,7 +124,13 @@ export class PhItemDialog extends LitElement {
     return html`
       <ph-dialog .heading=${this.item.name} .closeLabel=${localize("close")}>
         <div class="row">
-          ${photo(product.image_url, "large")}
+          <button
+            class="zoom"
+            aria-label=${localize("photo_open")}
+            @click=${() => (this.zoomed = true)}
+          >
+            ${photo(product.image_url, "large")}
+          </button>
           <div class="grow">
             <div class="name two">${product.name}</div>
             ${details(product, format)}
@@ -163,6 +173,14 @@ export class PhItemDialog extends LitElement {
           <button class="button" @click=${this.save}>${localize("save")}</button>
         </div>
       </ph-dialog>
+      ${this.zoomed
+        ? html`<ph-photo-viewer
+            .ctx=${this.ctx}
+            .productId=${product.id}
+            .fallback=${product.image_url}
+            @viewer-closed=${() => (this.zoomed = false)}
+          ></ph-photo-viewer>`
+        : nothing}
     `;
   }
 
