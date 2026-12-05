@@ -55,6 +55,8 @@ def test_names_that_say_it(name: str, kind: str) -> None:
         "Tomates cœur de bœuf",
         "Mouton Cadet bordeaux rouge",
         "Jambon végétal",
+        "Fleury Michon jambon végé",
+        "Lardons végés fumés",
         "Saucisses végétariennes",
         "Bloc de tofu fumé",
         "Croquettes pour chat au poulet",

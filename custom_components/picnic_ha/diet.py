@@ -94,7 +94,7 @@ _SIDE = re.compile(
 )
 #: Made to do without.
 _PLANT = re.compile(
-    r"\b(?:vegeta(?:l|le|ux|les|rien|rienne|riens|riennes)|vegan\w*|veggie|soja|tofu"
+    r"\b(?:vegeta(?:l|le|ux|les|rien|rienne|riens|riennes)|veges?|vegan\w*|veggie|soja|tofu"
     r"|seitan|tempeh|sans (?:viande|poisson)|happyvore|steaks? de legumes)\b"
 )
 _NOT_FOOD = re.compile(
