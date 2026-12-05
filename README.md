@@ -36,7 +36,8 @@ usual shopping list, follow purchase history, and see delivery slots.
   the closest product is proposed. A product out of stock stays out of the cart.
 - **Promos**: those on the list first, then those cheaper than the list,
   then all of them.
-- **New**: the new products of the list's aisles, then those on promotion.
+- **New**: the new products of the list's aisles, then all of Picnic's other
+  new products, as its *Nouveautés* page lists them.
 - **Cart**: what Picnic holds, with its total and what is left to the minimum.
 - The delivery slot at the top, to see it and to change it. A delivery already
   ordered shows above it until it comes: its slot, then the arrival window,

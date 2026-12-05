@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 import hashlib
@@ -39,6 +39,8 @@ from .models import (
 )
 
 API_VERSION = "15"
+#: The app's « Nouveautés »: its id names a year, it may change one day.
+NEW_PAGE = "new_page_2024"
 BASE_URL = "https://storefront-prod.{country}.picnicinternational.com/api/{version}"
 APP_URL = "https://picnic.app/{country}"
 #: Product pictures, readable without logging in.
@@ -450,6 +452,12 @@ class PicnicClient:
         """Return the products of the app's promotions page."""
 
         return await self._page("promo-page-root", products_from_page)
+
+    async def get_new_products(self) -> list[Product]:
+        """Return the products of the app's « Nouveautés » page: all of them new."""
+
+        products = await self._page(NEW_PAGE, products_from_page)
+        return [replace(product, is_new=True) for product in products]
 
     async def get_aisles(self) -> list[Aisle]:
         """Return the aisles of the shop, in the order of the app."""

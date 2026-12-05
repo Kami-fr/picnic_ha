@@ -51,7 +51,8 @@ export interface ProductSheet {
 
 export interface NewProducts {
   sections: Product[];
-  promotions: Product[];
+  /** Picnic's other new products, in the order of its page. */
+  others: Product[];
 }
 
 export interface Equivalent {

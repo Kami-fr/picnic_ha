@@ -9,7 +9,7 @@ import { sorted } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { NewProducts, Product } from "../types";
 
-/** The new products: those of the list's sections, then those on promotion. */
+/** The new products: those of the list's sections, then Picnic's other ones. */
 @customElement("ph-new-view")
 export class PhNewView extends LitElement {
   @property({ attribute: false }) public ctx!: Context;
@@ -44,20 +44,20 @@ export class PhNewView extends LitElement {
 
   protected render() {
     const { localize, state } = this.ctx;
-    const { sections = [], promotions = [] } = this.products ?? {};
+    const { sections = [], others: rest = [] } = this.products ?? {};
 
-    if (sections.length + promotions.length === 0) {
+    if (sections.length + rest.length === 0) {
       return html`<div class="empty">
         ${localize(state.refreshing || !this.products ? "loading" : "new_none")}
       </div>`;
     }
 
     const mine = sorted(sections, state, this.showAll);
-    const others = sorted(promotions, state, this.showAll);
+    const others = sorted(rest, state, this.showAll);
 
     return html`
       ${this.renderProducts(localize("new_in_sections"), mine.shown)}
-      ${this.renderProducts(localize("new_on_promotion"), others.shown)}
+      ${this.renderProducts(localize("new_others"), others.shown)}
       ${hiddenLine(mine.count + others.count, this.showAll, this.ctx, this.toggle)}
     `;
   }

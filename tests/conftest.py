@@ -334,6 +334,7 @@ class FakeCartClient(PicnicClient):
         self.terms: list[str] = []
         self.products: list[Product] = []
         self.promotions: list[Product] = []
+        self.new: list[Product] = []
         self.sections: dict[str, list[Product]] = {}
         self.places: dict[str, Place] = {}
         self.ingredients: dict[str, str] = {}
@@ -418,6 +419,12 @@ class FakeCartClient(PicnicClient):
 
         self._read("promotions")
         return self.promotions
+
+    async def get_new_products(self) -> list[Product]:
+        """Return the new products the test decided."""
+
+        self._read("new")
+        return self.new
 
     async def get_section(
         self, section_id: str, family_id: str | None = None

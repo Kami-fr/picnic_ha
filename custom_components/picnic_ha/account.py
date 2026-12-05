@@ -108,6 +108,8 @@ class Account:
         self._attempted_at: datetime | None = None
         self._products: dict[str, Product] = {}
         self._promotions: list[str] = []
+        # Picnic's new products, in the order of its page.
+        self._new: list[str] = []
         # What searches have shown since the start, for "add to my list".
         self._seen: dict[str, Product] = {}
         self._sheets: dict[str, tuple[datetime, ProductSheet]] = {}
@@ -147,6 +149,7 @@ class Account:
                 for product in data["products"]
             }
             self._promotions = data["promotions"]
+            self._new = data.get("new", [])
             self.refreshed_at = _parse(data["refreshed_at"])
             self._attempted_at = _parse(data["attempted_at"])
 
@@ -235,6 +238,7 @@ class Account:
                 "aisles": [asdict(aisle) for aisle in self.aisles],
                 "products": [asdict(product) for product in self._products.values()],
                 "promotions": self._promotions,
+                "new": self._new,
                 "refreshed_at": self.refreshed_at and self.refreshed_at.isoformat(),
                 "attempted_at": self._attempted_at and self._attempted_at.isoformat(),
             }
@@ -310,15 +314,28 @@ class Account:
 
     @property
     def new_products(self) -> tuple[list[Product], list[Product]]:
-        """Return the new products: those of the sections read, other promotions."""
+        """Return the new products: those of the list's sections, then the others.
+
+        The others in the order of Picnic's page, then those only the promotions
+        label as new.
+        """
 
         new = [product for product in self._products.values() if product.is_new]
+        others = [
+            product
+            for product_id in self._new
+            if (product := self._products.get(product_id)) and not product.families
+        ]
+        on_page = set(self._new)
         return (
             [product for product in new if product.families],
-            [
+            others
+            + [
                 product
                 for product in new
-                if not product.families and product.id in self._promotions
+                if not product.families
+                and product.id in self._promotions
+                and product.id not in on_page
             ],
         )
 
@@ -340,6 +357,11 @@ class Account:
             aisles = await self.client.get_aisles()
             promotions = await self.client.get_promotions()
             products = {product.id: product for product in promotions}
+            new: list[Product] = []
+            with _skipped_if_refused("the new products"):
+                new = await self.client.get_new_products()
+            for product in new:
+                products[product.id] = _merged(product, products.get(product.id))
             # A copy: the list can change while Picnic answers.
             for item in list(self.items):
                 if item.section_id is None:
@@ -370,6 +392,7 @@ class Account:
             self.aisles = aisles or self.aisles
             self._products = products
             self._promotions = [product.id for product in promotions]
+            self._new = [product.id for product in new]
             self.refreshed_at = dt_util.utcnow()
             self._drop_swaps_no_longer_worth_it()
             if stopped is not None:

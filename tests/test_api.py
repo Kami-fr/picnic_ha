@@ -200,6 +200,7 @@ async def test_pages_of_the_shop(picnic) -> None:
         "search-page-root",
         "L2-category-page-root",
         "product-details-page-root",
+        "new_page_2024",
     ):
         fake.routes["GET", f"/api/15/pages/{name}"] = answer(page)
 
@@ -208,6 +209,8 @@ async def test_pages_of_the_shop(picnic) -> None:
     assert len(await client.get_section("626", "826")) == 2
     assert len(await client.get_section("626")) == 2
     assert await client.get_product_page("s1") == ProductPage(None, "")
+    new = await client.get_new_products()
+    assert [(p.id, p.is_new) for p in new] == [("s1000001", True), ("s1000003", True)]
 
     assert [request["path"].rsplit("/", 1)[1] for request in fake.requests] == [
         "promo-page-root",
@@ -215,6 +218,7 @@ async def test_pages_of_the_shop(picnic) -> None:
         "L2-category-page-root?category_id=626&l3_category_id=826",
         "L2-category-page-root?category_id=626",
         "product-details-page-root?id=s1&show_category_action=true",
+        "new_page_2024",
     ]
 
 

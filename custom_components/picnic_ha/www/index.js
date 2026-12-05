@@ -731,8 +731,8 @@ const Rt = {
   promo_none: "No promotion read yet.",
   new_product: "New",
   new_in_sections: "In my aisles",
-  new_on_promotion: "On promotion",
-  new_none: "Nothing new in your aisles or among the promotions.",
+  new_others: "Other new products",
+  new_none: "Nothing new at Picnic.",
   add_to_list: "Keep in my list",
   remove_from_list: "Take off my list",
   add_to_cart: "Add to the cart",
@@ -850,8 +850,8 @@ const Rt = {
   promo_none: "Aucune promo lue pour le moment.",
   new_product: "Nouveau",
   new_in_sections: "Dans mes rayons",
-  new_on_promotion: "En promo",
-  new_none: "Rien de nouveau dans vos rayons ni dans les promos.",
+  new_others: "Autres nouveautés",
+  new_none: "Rien de nouveau chez Picnic.",
   add_to_list: "Garder dans ma liste",
   remove_from_list: "Retirer de ma liste",
   add_to_cart: "Ajouter au panier",
@@ -2890,7 +2890,7 @@ let Z = class extends $ {
     });
   }
   render() {
-    const { localize: e, state: t } = this.ctx, { sections: i = [], promotions: r = [] } = this.products ?? {};
+    const { localize: e, state: t } = this.ctx, { sections: i = [], others: r = [] } = this.products ?? {};
     if (i.length + r.length === 0)
       return a`<div class="empty">
         ${e(t.refreshing || !this.products ? "loading" : "new_none")}
@@ -2898,7 +2898,7 @@ let Z = class extends $ {
     const s = ot(i, t, this.showAll), o = ot(r, t, this.showAll);
     return a`
       ${this.renderProducts(e("new_in_sections"), s.shown)}
-      ${this.renderProducts(e("new_on_promotion"), o.shown)}
+      ${this.renderProducts(e("new_others"), o.shown)}
       ${yt(s.count + o.count, this.showAll, this.ctx, this.toggle)}
     `;
   }

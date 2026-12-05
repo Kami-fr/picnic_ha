@@ -75,6 +75,7 @@ async def test_refresh_reads_each_section_once(account: Account) -> None:
     assert account.client.pages == [
         "aisles",
         "promotions",
+        "new",
         "place s5",
         "section 20",
         "section 10",

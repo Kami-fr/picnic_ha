@@ -308,14 +308,29 @@ async def test_new_products(panel: Panel) -> None:
     client.promotions = [
         replace(product("s8", "Fusilli", 185, 3.7, is_new=True), families=()),
         product("s9", "Penne", 185, 3.7),
+        replace(
+            product("s11", "Kiwi jaune", 559, 5.59), promotion="-20 %", families=()
+        ),
+    ]
+    # The page of new products: in its order, with what the promotions say.
+    client.new = [
+        replace(product("s12", "Clémentines", 565, 5.65, is_new=True), families=()),
+        replace(product("s11", "Kiwi jaune", 559, 5.59, is_new=True), families=()),
+        product("s4", "Nouveau café", 500, 20.0, is_new=True),
     ]
     await panel.send("refresh")
 
     found = (await panel.send("new"))["result"]
 
     assert [one["id"] for one in found["sections"]] == ["s4"]
-    assert [one["id"] for one in found["promotions"]] == ["s8"]
-    assert found["promotions"][0]["new"] is True
+    assert [one["id"] for one in found["others"]] == ["s12", "s11", "s8"]
+    assert [one["promotion"] for one in found["others"]] == [None, "-20 %", None]
+    assert all(one["new"] for one in found["others"])
+
+    # Kept until the next reading.
+    panel.account._products.clear()
+    await panel.account.async_load()
+    assert [one.id for one in panel.account.new_products[1]] == ["s12", "s11", "s8"]
 
 
 async def test_an_unloaded_account_says_it_is_over(panel: Panel) -> None:

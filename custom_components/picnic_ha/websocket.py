@@ -133,11 +133,11 @@ async def _promotions(account: Account, message: Message) -> list[Message]:
 
 
 async def _new(account: Account, message: Message) -> Message:
-    sections, promotions = account.new_products
-    account.async_check_ingredients([*sections, *promotions])
+    sections, others = account.new_products
+    account.async_check_ingredients([*sections, *others])
     return {
         "sections": [describe(account, product) for product in sections],
-        "promotions": [describe(account, product) for product in promotions],
+        "others": [describe(account, product) for product in others],
     }
 
 
