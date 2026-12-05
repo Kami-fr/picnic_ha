@@ -222,6 +222,31 @@ export const sharedStyles = css`
     inset: -4px 0;
   }
 
+  /* A line that unfolds what is under it. */
+  .fold {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 12px 0 14px;
+    border: none;
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    color: inherit;
+    background: none;
+  }
+
+  .fold svg {
+    color: var(--ph-muted);
+    transition: transform 0.2s;
+  }
+
+  .fold[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+
   /* A product's picture and name: touched, they open its window. */
   /** A picture that opens large. */
   .zoom {

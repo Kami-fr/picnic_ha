@@ -1,4 +1,4 @@
-import { mdiClose, mdiDotsHorizontal, mdiPlus } from "@mdi/js";
+import { mdiChevronDown, mdiClose, mdiDotsHorizontal, mdiPlus } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -24,6 +24,9 @@ export class PhItemDialog extends LitElement {
 
   /** Its pictures, over everything. */
   @state() private zoomed = false;
+
+  /** Picnic's sheet, folded so that the choices are in sight; read only once unfolded. */
+  @state() private sheetOpen = false;
 
   public static styles = [
     sharedStyles,
@@ -159,11 +162,22 @@ export class PhItemDialog extends LitElement {
               </div>
               <button class="button soft back" @click=${this.undo}>${localize("take_back")}</button>`
           : nothing}
-        <ph-product-sheet
-          .ctx=${this.ctx}
-          .productId=${product.id}
-          noAlternatives
-        ></ph-product-sheet>
+        <div class="card">
+          <button
+            class="fold"
+            aria-expanded=${this.sheetOpen ? "true" : "false"}
+            @click=${() => (this.sheetOpen = !this.sheetOpen)}
+          >
+            <span class="grow">${localize("product_details")}</span>${icon(mdiChevronDown, 22)}
+          </button>
+        </div>
+        ${this.sheetOpen
+          ? html`<ph-product-sheet
+              .ctx=${this.ctx}
+              .productId=${product.id}
+              noAlternatives
+            ></ph-product-sheet>`
+          : nothing}
         ${this.renderVariants()}
         <div class="section">${localize("substitutes")}</div>
         ${this.item.substitutes.map((substitute, index) =>

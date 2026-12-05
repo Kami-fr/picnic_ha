@@ -72,30 +72,6 @@ export class PhProductSheet extends LitElement {
         margin: 12px 4px 0;
       }
 
-      .fold {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        min-height: 48px;
-        padding: 0 12px 0 14px;
-        border: none;
-        font: inherit;
-        font-size: 15px;
-        text-align: left;
-        color: inherit;
-        background: none;
-      }
-
-      .fold svg {
-        color: var(--ph-muted);
-        transition: transform 0.2s;
-      }
-
-      .fold[aria-expanded="true"] svg {
-        transform: rotate(180deg);
-      }
-
       div.card > .folded {
         border-top: none;
         padding: 0 10px 12px;

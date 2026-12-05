@@ -1,4 +1,4 @@
-import { mdiMagnify, mdiPlus } from "@mdi/js";
+import { mdiCheck, mdiMagnify, mdiPlus } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
@@ -41,6 +41,9 @@ export class PhSubstituteDialog extends LitElement {
   /** Picnic's similar products, from the sheet of the item's product. */
   @state() private similar: Product[] = [];
 
+  /** The other sizes when it opened: one taken stays in its place, ticked. */
+  @state() private sizes?: Product[];
+
   @state() private found?: Product[];
 
   /** Also what the vegetarian mode and the hidden aisles put aside, in their own sections. */
@@ -59,6 +62,11 @@ export class PhSubstituteDialog extends LitElement {
         margin-left: 0;
       }
 
+      .round.added {
+        color: var(--ph-on-primary);
+        background: var(--ph-primary);
+      }
+
       .row:not(.hidden-line) {
         min-height: 76px;
         padding: 8px 0;
@@ -68,6 +76,7 @@ export class PhSubstituteDialog extends LitElement {
   ];
 
   protected firstUpdated(): void {
+    this.sizes = [...this.item.formats];
     void this.ctx.run("candidates", async () => {
       this.family = await this.ctx.api.candidates(this.item.product_id);
     });
@@ -107,16 +116,17 @@ export class PhSubstituteDialog extends LitElement {
 
   private renderProducts() {
     const { busy, localize } = this.ctx;
-    const formats = this.variant ? this.item.formats : [];
+    const formats = this.variant ? (this.sizes ?? this.item.formats) : [];
     const products = this.found ?? [...formats, ...this.similar, ...(this.family ?? [])];
 
     if (busy.has("substitutes") || busy.has("candidates")) {
       return html`<div class="empty">${localize("loading")}</div>`;
     }
 
+    // The variants stay, ticked: the window is left open to take several.
     const known = new Set([
       this.item.product_id,
-      ...(this.variant ? this.item.variants : this.item.substitutes).map((product) => product.id),
+      ...(this.variant ? [] : this.item.substitutes).map((product) => product.id),
     ]);
     const others = products.filter(
       (product, index) =>
@@ -172,6 +182,7 @@ export class PhSubstituteDialog extends LitElement {
 
   private renderProduct = (product: Product) => {
     const { busy, format, localize } = this.ctx;
+    const added = this.variant && this.item.variants.some((variant) => variant.id === product.id);
 
     return html`
       <div class="row">
@@ -183,12 +194,15 @@ export class PhSubstituteDialog extends LitElement {
           ${hiddenChip(product, this.ctx)}
         </div>
         <button
-          class="round"
-          aria-label="${localize("substitute_add")} : ${product.name}"
+          class="round ${added ? "added" : ""}"
+          aria-label="${localize(
+            added ? "variant_remove" : this.variant ? "variant_add" : "substitute_add",
+          )} : ${product.name}"
+          aria-pressed=${this.variant ? (added ? "true" : "false") : nothing}
           ?disabled=${busy.has("substitute") || (this.take && product.available === false)}
-          @click=${() => this.choose(product)}
+          @click=${() => (added ? this.takeBack(product) : this.choose(product))}
         >
-          ${icon(mdiPlus, 22)}
+          ${icon(added ? mdiCheck : mdiPlus, 22)}
         </button>
       </div>
     `;
@@ -197,12 +211,14 @@ export class PhSubstituteDialog extends LitElement {
   private async choose(product: Product) {
     const { api, close, open, run } = this.ctx;
     const id = this.item.product_id;
-    const done = await run("substitute", async () => {
-      if (this.variant) {
-        await api.addVariant(id, product.id);
-        return;
-      }
 
+    if (this.variant) {
+      // The window stays open: the next one is a touch away.
+      await run("substitute", () => api.addVariant(id, product.id));
+      return;
+    }
+
+    const done = await run("substitute", async () => {
       await api.addSubstitute(id, product.id);
 
       if (this.take) {
@@ -219,6 +235,12 @@ export class PhSubstituteDialog extends LitElement {
     } else {
       open({ kind: "item", id });
     }
+  }
+
+  private takeBack(product: Product) {
+    const { api, run } = this.ctx;
+
+    void run("substitute", () => api.removeVariant(this.item.product_id, product.id));
   }
 
   private submit = (event: SubmitEvent) => {

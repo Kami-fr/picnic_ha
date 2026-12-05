@@ -810,7 +810,7 @@ export class PicnicHaPanel extends LitElement {
         .item=${item}
         .take=${dialog.take}
         .variant=${dialog.variant ?? false}
-        @dialog-closed=${this.close}
+        @dialog-closed=${dialog.variant ? () => this.open({ kind: "item", id: item.product_id }) : this.close}
       ></ph-substitute-dialog>`;
     }
 
