@@ -2,10 +2,12 @@ import type { PicnicApi } from "./services/api";
 import type { Formatter } from "./services/format";
 import type { Asked } from "./services/list";
 import type { Localizer } from "./services/localize";
-import type { Item, State } from "./types";
+import type { Item, Product, State } from "./types";
 
 export type Dialog =
   | { kind: "item"; id: string }
+  /** Any product of the catalogue, as the screen that opens it shows it. */
+  | { kind: "product"; product: Product }
   | { kind: "equivalent"; id: string }
   /** `take`: buy the one chosen this time too. */
   | { kind: "substitute"; id: string; take: boolean }

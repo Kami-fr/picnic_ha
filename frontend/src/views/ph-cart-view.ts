@@ -5,6 +5,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { photo } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
+import { articleProduct } from "../services/sheet";
 import { sharedStyles } from "../styles";
 import type { Article } from "../types";
 
@@ -47,18 +48,24 @@ export class PhCartView extends LitElement {
   }
 
   private renderArticle(article: Article) {
-    const { format } = this.ctx;
+    const { format, localize, open } = this.ctx;
 
     return html`
       <div class="row">
-        ${photo(article.image_url)}
-        <div class="grow">
-          <div class="name two">${article.name}</div>
-          <div class="muted one-line">
-            ${[article.unit_quantity, format.money(article.price)].filter(Boolean).join(" · ")}
+        <button
+          class="open"
+          aria-label=${localize("open_sheet", { name: article.name })}
+          @click=${() => open({ kind: "product", product: articleProduct(article) })}
+        >
+          ${photo(article.image_url)}
+          <div class="grow">
+            <div class="name two">${article.name}</div>
+            <div class="muted one-line">
+              ${[article.unit_quantity, format.money(article.price)].filter(Boolean).join(" · ")}
+            </div>
+            ${article.promotion ? html`<span class="chip">${article.promotion}</span>` : nothing}
           </div>
-          ${article.promotion ? html`<span class="chip">${article.promotion}</span>` : nothing}
-        </div>
+        </button>
         ${article.fixed
           ? html`<span class="muted times">× ${article.quantity}</span>`
           : this.renderStepper(article)}

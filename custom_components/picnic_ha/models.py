@@ -370,17 +370,155 @@ def ingredients_from_page(page: Any) -> str:
 
 
 @dataclass(frozen=True)
+class SheetRow:
+    """A line of a table: "Glucides", "25g"; `part` for "dont sucre"."""
+
+    name: str
+    value: str
+    part: bool = False
+
+
+@dataclass(frozen=True)
+class SheetSection:
+    """A folded section of a product's page: its title, its text, its table."""
+
+    title: str
+    paragraphs: tuple[str, ...] = ()
+    rows: tuple[SheetRow, ...] = ()
+
+
+@dataclass(frozen=True)
+class ProductSheet:
+    """What a product's page tells about it, to be shown as it is written.
+
+    Texts keep Picnic's `**bold**` and line breaks.
+    """
+
+    highlights: tuple[str, ...] = ()
+    description: str = ""
+    contains: tuple[str, ...] = ()
+    may_contain: tuple[str, ...] = ()
+    sections: tuple[SheetSection, ...] = ()
+    alternatives: tuple[Product, ...] = ()
+
+
+#: The titles over the allergens, in the languages Picnic speaks.
+_CONTAINS = {"contient", "bevat", "enthält"}
+_MAY_CONTAIN = {"peut contenir", "kan bevatten", "kann enthalten"}
+#: A title alone: "**Ingrédients**", not "**Pays d'origine**\nFrance".
+_TITLE = re.compile(r"\*\*([^*\n]+)\*\*")
+#: "Pour per 100 g": the French words, then the Dutch one.
+_PER = re.compile(r"^(pour|voor|pro) per\b", re.IGNORECASE)
+
+
+def _node(page: Any, node_id: str) -> dict[str, Any] | None:
+    return next((node for node in walk(page) if node.get("id") == node_id), None)
+
+
+def _texts(node: Any) -> list[str]:
+    """Return the words a branch writes, in order, without their colours."""
+
+    return [
+        text
+        for child in walk(node)
+        if isinstance(markdown := child.get("markdown"), str)
+        and (text := _COLOUR.sub("", markdown).strip())
+    ]
+
+
+def _row(node: dict[str, Any]) -> SheetRow | None:
+    """Read a line of a table: two texts side by side."""
+
+    cells = _dicts(node.get("children"))
+    if (
+        node.get("type") != "STACK"
+        or node.get("distribution") != "SPACE_BETWEEN"
+        or len(cells) != 2
+        or any(cell.get("type") != "RICH_TEXT" for cell in cells)
+    ):
+        return None
+    name, value = (
+        _COLOUR.sub("", str(cell.get("markdown") or "")).strip() for cell in cells
+    )
+    # The headings of the table are bold, its details are not.
+    return SheetRow(name, value, cells[0].get("textType") == "BODY2")
+
+
+def _sections(accordion: Any) -> list[SheetSection]:
+    sections: list[SheetSection] = []
+    in_rows: set[int] = set()
+    for node in walk(accordion):
+        if (row := _row(node)) is not None:
+            in_rows.update(id(cell) for cell in _dicts(node.get("children")))
+            if not sections:
+                continue
+            rows = sections[-1].rows
+            if rows and rows[-1].value.endswith("/"):
+                # "910 kJ /" then a line "kcal", "217 kcal": one energy.
+                last = replace(rows[-1], value=f"{rows[-1].value} {row.value}")
+                rows = (*rows[:-1], last)
+            else:
+                rows = (*rows, row)
+            sections[-1] = replace(sections[-1], rows=rows)
+            continue
+        if id(node) in in_rows or not isinstance(node.get("markdown"), str):
+            continue
+        if not (text := _COLOUR.sub("", node["markdown"]).strip()):
+            continue
+        if title := _TITLE.fullmatch(text):
+            sections.append(SheetSection(title[1].strip()))
+        elif sections:
+            text = _PER.sub(lambda found: found[1], text)
+            last = sections[-1]
+            sections[-1] = replace(last, paragraphs=(*last.paragraphs, text))
+    return sections
+
+
+def _allergens(node: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    contains: list[str] = []
+    may_contain: list[str] = []
+    into: list[str] | None = None
+    for text in _texts(node):
+        title = text.strip("*: ").casefold()
+        if title in _CONTAINS:
+            into = contains
+        elif title in _MAY_CONTAIN:
+            into = may_contain
+        elif into is not None:
+            into.extend(word.strip() for word in text.split(",") if word.strip())
+    return tuple(contains), tuple(may_contain)
+
+
+def sheet_from_page(page: Any) -> ProductSheet:
+    """Read what a product's page tells about it; blanks for what it leaves out."""
+
+    contains, may_contain = _allergens(_node(page, "product-page-allergies"))
+    alternatives = _node(page, "alternatives-container")
+    return ProductSheet(
+        highlights=tuple(_texts(_node(page, "product-page-highlights"))),
+        description="\n".join(_texts(_node(page, "product-page-description"))),
+        contains=contains,
+        may_contain=may_contain,
+        sections=tuple(_sections(_node(page, "accordion-list"))),
+        alternatives=tuple(products_from_page(alternatives) if alternatives else ()),
+    )
+
+
+@dataclass(frozen=True)
 class ProductPage:
     """What the page of a product adds to its tile."""
 
     place: Place | None
     ingredients: str
+    sheet: ProductSheet = field(default_factory=ProductSheet)
 
 
 def product_page(page: Any) -> ProductPage:
     """Read the page of a product."""
 
-    return ProductPage(place_from_page(page), ingredients_from_page(page))
+    return ProductPage(
+        place_from_page(page), ingredients_from_page(page), sheet_from_page(page)
+    )
 
 
 @dataclass(frozen=True)

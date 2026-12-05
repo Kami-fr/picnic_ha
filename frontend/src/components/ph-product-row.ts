@@ -21,7 +21,8 @@ export class PhProductRow extends LitElement {
         display: block;
       }
 
-      .row {
+      .row,
+      .open {
         min-height: 80px;
         gap: 10px;
       }
@@ -35,13 +36,19 @@ export class PhProductRow extends LitElement {
 
     return html`
       <div class="row">
-        ${photo(product.image_url, "large")}
-        <div class="grow">
-          <div class="name two">${product.name}</div>
-          ${details(product, format)} ${promotionChip(product, format)}
-          ${newChip(product, localize)} ${stockChip(product, localize)}
-          ${kindChip(product, this.ctx)}
-        </div>
+        <button
+          class="open"
+          aria-label=${localize("open_sheet", { name: product.name })}
+          @click=${() => this.ctx.open({ kind: "product", product })}
+        >
+          ${photo(product.image_url, "large")}
+          <div class="grow">
+            <div class="name two">${product.name}</div>
+            ${details(product, format)} ${promotionChip(product, format)}
+            ${newChip(product, localize)} ${stockChip(product, localize)}
+            ${kindChip(product, this.ctx)}
+          </div>
+        </button>
         <button
           class="round star ${listed ? "on" : ""}"
           aria-pressed=${listed ? "true" : "false"}

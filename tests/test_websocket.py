@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import logging
 from pathlib import Path
@@ -19,7 +19,12 @@ from homeassistant.core import HomeAssistant
 import pytest
 
 from custom_components.picnic_ha.api import PicnicAuthError, PicnicRateLimitedError
-from custom_components.picnic_ha.models import Cart
+from custom_components.picnic_ha.models import (
+    Cart,
+    ProductSheet,
+    SheetRow,
+    SheetSection,
+)
 from custom_components.picnic_ha.usual import UsualProduct
 from custom_components.picnic_ha.websocket import async_setup_websocket
 
@@ -382,3 +387,54 @@ async def test_orders_and_last_purchases(
         }
     ]
     assert state["items"][0]["last_purchase"] == "2026-12-03T20:01:00+01:00"
+
+
+async def test_a_product_sheet(panel: Panel, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime.fromisoformat("2026-12-05T12:00:00+01:00")
+    monkeypatch.setattr(
+        "custom_components.picnic_ha.account.dt_util.utcnow", lambda: now
+    )
+    client = panel.account.client
+    others = [product(f"s{n}", f"Pizza {n}", 300 + n, 7.5) for n in range(10, 15)]
+    client.sheets["s9"] = ProductSheet(
+        highlights=("Pâte **fine**",),
+        contains=("Gluten",),
+        sections=(
+            SheetSection(
+                "Valeurs nutritionnelles",
+                ("Pour 100 g",),
+                (
+                    SheetRow("Glucides", "25g"),
+                    SheetRow("dont sucre", "3,5g", part=True),
+                ),
+            ),
+        ),
+        alternatives=tuple(others),
+    )
+    client.ingredients["s9"] = "Farine, jambon"
+    await panel.send("subscribe")
+
+    sheet = (await panel.send("product", product_id="s9"))["result"]
+
+    assert sheet["highlights"] == ["Pâte **fine**"]
+    assert (sheet["contains"], sheet["may_contain"]) == (["Gluten"], [])
+    assert sheet["sections"] == [
+        {
+            "title": "Valeurs nutritionnelles",
+            "paragraphs": ["Pour 100 g"],
+            "rows": [
+                {"name": "Glucides", "value": "25g", "part": False},
+                {"name": "dont sucre", "value": "3,5g", "part": True},
+            ],
+        }
+    ]
+    # Picnic's first three, ready for the star and the plus.
+    assert [found["id"] for found in sheet["alternatives"]] == ["s10", "s11", "s12"]
+    assert (await panel.send("list/add", product_id="s11"))["success"]
+
+    # Opened again soon: not asked again; later: asked again.
+    await panel.send("product", product_id="s9")
+    assert client.pages.count("place s9") == 1
+    now += timedelta(minutes=11)
+    await panel.send("product", product_id="s9")
+    assert client.pages.count("place s9") == 2

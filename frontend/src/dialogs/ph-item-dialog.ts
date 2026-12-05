@@ -1,9 +1,10 @@
-import { mdiClose, mdiPlus } from "@mdi/js";
+import { mdiClose, mdiDotsHorizontal, mdiPlus } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 
 import { details, icon, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-dialog";
+import "../components/ph-product-sheet";
 import type { Context } from "../context";
 import { taken } from "../services/list";
 import { counted } from "../services/localize";
@@ -17,12 +18,20 @@ export class PhItemDialog extends LitElement {
 
   @property({ attribute: false }) public item!: Item;
 
+  /** The name at home is changed behind « … ». */
+  @state() private renaming = false;
+
   public static styles = [
     sharedStyles,
     css`
       .row {
         min-height: 84px;
         padding: 8px 0;
+      }
+
+      .row .round {
+        align-self: flex-start;
+        margin-top: 4px;
       }
 
       label {
@@ -119,7 +128,21 @@ export class PhItemDialog extends LitElement {
             ${promotionChip(product, format)} ${stockChip(product, localize)}
             ${kindChip(product, this.ctx)}
           </div>
+          <button
+            class="round"
+            aria-label=${localize("rename")}
+            aria-expanded=${this.renaming ? "true" : "false"}
+            @click=${this.toggleRename}
+          >
+            ${icon(mdiDotsHorizontal, 22)}
+          </button>
         </div>
+        ${this.renaming
+          ? html`<form id="form" @submit=${this.save}>
+              <label for="name">${localize("item_name")}</label>
+              <input id="name" maxlength="100" autocomplete="off" .value=${this.item.name} />
+            </form>`
+          : nothing}
         ${this.renderLastPurchase()}
         ${this.item.swap
           ? html`<div class="muted">
@@ -127,10 +150,7 @@ export class PhItemDialog extends LitElement {
               </div>
               <button class="button soft back" @click=${this.undo}>${localize("take_back")}</button>`
           : nothing}
-        <form id="form" @submit=${this.save}>
-          <label for="name">${localize("item_name")}</label>
-          <input id="name" maxlength="100" autocomplete="off" .value=${this.item.name} />
-        </form>
+        <ph-product-sheet .ctx=${this.ctx} .productId=${product.id}></ph-product-sheet>
         <div class="section">${localize("substitutes")}</div>
         ${this.item.substitutes.map((substitute, index) =>
           this.renderSubstitute(substitute, index + 1),
@@ -174,7 +194,7 @@ export class PhItemDialog extends LitElement {
   /** Keep the name typed, if it changed; answer whether the dialog can be left. */
   private async rename(): Promise<boolean> {
     const { api, run } = this.ctx;
-    const name = this.renderRoot.querySelector<HTMLInputElement>("#name")!.value.trim();
+    const name = this.renderRoot.querySelector<HTMLInputElement>("#name")?.value.trim();
 
     return (
       !name ||
@@ -182,6 +202,12 @@ export class PhItemDialog extends LitElement {
       run("item", () => api.update(this.item.product_id, { name }))
     );
   }
+
+  private toggleRename = async () => {
+    this.renaming = !this.renaming;
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLInputElement>("#name")?.focus();
+  };
 
   private save = async (event: Event) => {
     event.preventDefault();

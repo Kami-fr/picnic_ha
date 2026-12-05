@@ -26,7 +26,7 @@ from .const import DOMAIN
 from .deliveries import CLOSE_EVERY, Deliveries
 from .diet import COUNTRIES, is_doubtful, kind_of, kind_of_name
 from .equivalents import Equivalent, best_equivalent, closest, compare
-from .models import Aisle, Cart, Product
+from .models import Aisle, Cart, Product, ProductSheet
 from .usual import CartLine, FillResult, Substitute, Swap, UsualProduct, fill_cart
 
 if TYPE_CHECKING:
@@ -57,6 +57,11 @@ MAX_INGREDIENTS = 3000
 INGREDIENTS_SAVE_DELAY = 30
 #: The last verdicts told to the panel, for the products already on a screen.
 MAX_FOUND = 200
+#: A sheet opened again soon is not asked for again; the last ones only.
+SHEET_KEPT = timedelta(minutes=10)
+MAX_SHEETS = 20
+#: The alternatives a sheet shows, Picnic's first ones.
+MAX_ALTERNATIVES = 3
 
 ONCE = "once"
 ALWAYS = "always"
@@ -105,6 +110,7 @@ class Account:
         self._promotions: list[str] = []
         # What searches have shown since the start, for "add to my list".
         self._seen: dict[str, Product] = {}
+        self._sheets: dict[str, tuple[datetime, ProductSheet]] = {}
         # What the pages of products say is in them; empty when they do not, which
         # is forgotten at the next start.
         self._ingredients: dict[str, str] = {}
@@ -796,6 +802,26 @@ class Account:
         self._seen.update({product.id: product for product in products})
         self.async_check_ingredients(products)
         return products
+
+    async def async_sheet(self, product_id: str) -> ProductSheet:
+        """Read the page of a product for its sheet; kept a few minutes."""
+
+        now = dt_util.utcnow()
+        if (kept := self._sheets.get(product_id)) and now - kept[0] < SHEET_KEPT:
+            return kept[1]
+        page = await self.client.get_product_page(product_id)
+        sheet = replace(
+            page.sheet, alternatives=page.sheet.alternatives[:MAX_ALTERNATIVES]
+        )
+        self._sheets.pop(product_id, None)
+        self._sheets[product_id] = (now, sheet)
+        while len(self._sheets) > MAX_SHEETS:
+            self._sheets.pop(next(iter(self._sheets)))
+        # Their star and their plus work as in a search.
+        self._seen.update({product.id: product for product in sheet.alternatives})
+        self._ingredients_are(product_id, page.ingredients)
+        self.async_check_ingredients(sheet.alternatives)
+        return sheet
 
     # The list
 

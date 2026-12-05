@@ -41,8 +41,12 @@ usual shopping list, follow purchase history, and see delivery slots.
 - The delivery slot at the top, to see it and to change it. A delivery already
   ordered shows above it until it comes: its slot, then the arrival window,
   then *On the way*.
-- In the window of a product, the date it was last delivered and how many days
-  ago.
+- **Product sheets**: touch a product's picture or name, in a search, the
+  promotions, the new products or the cart, to see its highlights and
+  allergens; ingredients, nutrition facts and the rest unfold one by one, and
+  Picnic's alternatives come below. The window of a product of the list shows
+  its sheet too, with the date it was last delivered and how many days ago;
+  its name at home changes behind *…*.
 - A search over the whole catalogue: the star keeps a product in the list, the
   plus puts it straight in the cart.
 - **Vegetarian mode**, in the menu, for the whole house (French shop only): see

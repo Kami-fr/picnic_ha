@@ -6,6 +6,7 @@ import { icon } from "./components/parts";
 import type { Context, Dialog } from "./context";
 import "./dialogs/ph-equivalent-dialog";
 import "./dialogs/ph-item-dialog";
+import "./dialogs/ph-product-dialog";
 import "./dialogs/ph-slot-dialog";
 import "./dialogs/ph-substitute-dialog";
 import { PicnicApi } from "./services/api";
@@ -442,7 +443,12 @@ export class PicnicHaPanel extends LitElement {
   };
 
   private open = (dialog: Dialog) => {
-    this.borrowStep();
+    if (this.searching && this.dialog === undefined) {
+      // A sheet over the search: its own step, so that back leaves the search open.
+      history.pushState({ ...history.state, [OVERLAY]: true }, "");
+    } else {
+      this.borrowStep();
+    }
     this.dialog = dialog;
   };
 
@@ -459,6 +465,11 @@ export class PicnicHaPanel extends LitElement {
 
   /** Close what is open, and give its step of the history back. */
   private close = () => {
+    if (this.searching && this.dialog !== undefined) {
+      history.back();
+      return;
+    }
+
     const opened = this.dialog !== undefined || this.searching;
 
     this.clearOverlay();
@@ -470,7 +481,13 @@ export class PicnicHaPanel extends LitElement {
   };
 
   /** Back was pressed: the browser took the step already. */
-  private onPop = () => this.clearOverlay();
+  private onPop = () => {
+    if (this.searching && this.dialog !== undefined) {
+      this.dialog = undefined;
+    } else {
+      this.clearOverlay();
+    }
+  };
 
   private clearOverlay() {
     this.dialog = undefined;
@@ -523,7 +540,7 @@ export class PicnicHaPanel extends LitElement {
 
   protected render() {
     if (this.searching && this.ctx) {
-      return html`<ph-search-view .ctx=${this.ctx}></ph-search-view>`;
+      return html`<ph-search-view .ctx=${this.ctx}></ph-search-view>${this.renderDialog()}`;
     }
 
     return html`
@@ -746,6 +763,14 @@ export class PicnicHaPanel extends LitElement {
 
     if (dialog.kind === "slot") {
       return html`<ph-slot-dialog .ctx=${ctx} @dialog-closed=${this.close}></ph-slot-dialog>`;
+    }
+
+    if (dialog.kind === "product") {
+      return html`<ph-product-dialog
+        .ctx=${ctx}
+        .product=${dialog.product}
+        @dialog-closed=${this.close}
+      ></ph-product-dialog>`;
     }
 
     const item = ctx.state.items.find((found) => found.product_id === dialog.id);

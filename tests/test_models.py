@@ -15,10 +15,14 @@ from custom_components.picnic_ha.models import (
     DeliverySummary,
     Place,
     Product,
+    ProductSheet,
+    SheetRow,
+    SheetSection,
     aisles_from_page,
     ingredients_from_page,
     place_from_page,
     products_from_page,
+    sheet_from_page,
 )
 
 from .conftest import cart_answer, framed_tile, search_answer
@@ -258,3 +262,88 @@ def test_the_ingredients_of_a_product_page() -> None:
     assert ingredients_from_page(page) == "Farine, eau"
     assert ingredients_from_page({"body": [text("Pizza")]}) == ""
     assert ingredients_from_page(None) == ""
+
+
+def test_a_product_sheet() -> None:
+    def text(markdown: str, kind: str = "HEADLINE2") -> dict:
+        return {"type": "RICH_TEXT", "markdown": markdown, "textType": kind}
+
+    def row(name: str, value: str, *, part: bool = False) -> dict:
+        return {
+            "type": "STACK",
+            "distribution": "SPACE_BETWEEN",
+            "children": [text(name, "BODY2" if part else "HEADLINE2"), text(value)],
+        }
+
+    def block(block_id: str, *children: dict) -> dict:
+        return {"id": block_id, "pml": {"type": "STACK", "children": list(children)}}
+
+    page = {
+        "body": [
+            block("product-details-page-root-main-container", text("Pizza")),
+            block(
+                "product-page-highlights",
+                {"type": "ICON"},
+                text("Pâte **fine**"),
+                text("#(#333333)Prête en **12 min**#(#333333)"),
+            ),
+            block("product-page-description", text("Une pâte fine.")),
+            block(
+                "product-page-allergies",
+                text("Contient"),
+                text("Gluten"),
+                text("Lait"),
+                text("Peut contenir"),
+                text("Œuf, Moutarde"),
+            ),
+            block(
+                "accordion-list",
+                text("**Préparation**"),
+                text("Four à 220 °C."),
+                text("**Valeurs nutritionnelles**"),
+                {"type": "STACK", "children": [text("Pour per 100 g")]},
+                row("Énergie", "910 kJ /"),
+                row("kcal", "217 kcal"),
+                row("Glucides", "25g"),
+                row("dont sucre", "3,5g", part=True),
+                text("**Informations supplémentaires**"),
+                text("**Pays d'origine**\nFrance"),
+            ),
+            block(
+                "alternatives-container",
+                text("Alternatives"),
+                framed_tile("s2", "Pizza chorizo", 285, "400 g", unit_price="€7.13/kg"),
+                framed_tile("s3", "Pizza thon", 279, "355 g"),
+            ),
+        ]
+    }
+
+    sheet = sheet_from_page(page)
+
+    assert sheet.highlights == ("Pâte **fine**", "Prête en **12 min**")
+    assert sheet.description == "Une pâte fine."
+    assert (sheet.contains, sheet.may_contain) == (
+        ("Gluten", "Lait"),
+        ("Œuf", "Moutarde"),
+    )
+    assert sheet.sections == (
+        SheetSection("Préparation", ("Four à 220 °C.",)),
+        SheetSection(
+            "Valeurs nutritionnelles",
+            ("Pour 100 g",),
+            (
+                SheetRow("Énergie", "910 kJ / 217 kcal"),
+                SheetRow("Glucides", "25g"),
+                SheetRow("dont sucre", "3,5g", part=True),
+            ),
+        ),
+        SheetSection("Informations supplémentaires", ("**Pays d'origine**\nFrance",)),
+    )
+    assert [(found.id, found.unit_price) for found in sheet.alternatives] == [
+        ("s2", 7.13),
+        ("s3", 7.86),
+    ]
+    assert sheet_from_page(None) == ProductSheet()
+    assert sheet_from_page(
+        {"body": [block("product-page-allergies", text("Lait"))]}
+    ) == (ProductSheet())

@@ -37,21 +37,6 @@ export class PhListView extends LitElement {
         cursor: pointer;
       }
 
-      .open {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        flex: 1;
-        min-width: 0;
-        min-height: 48px;
-        padding: 0;
-        border: none;
-        border-radius: 8px;
-        background: none;
-        font-size: inherit;
-        text-align: left;
-      }
-
       .off .open {
         opacity: 0.45;
       }

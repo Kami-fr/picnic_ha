@@ -1,4 +1,12 @@
-import type { Choice, FillResult, HomeAssistant, NewProducts, Product, State } from "../types";
+import type {
+  Choice,
+  FillResult,
+  HomeAssistant,
+  NewProducts,
+  Product,
+  ProductSheet,
+  State,
+} from "../types";
 
 /** Typed client for the integration's WebSocket commands. */
 export class PicnicApi {
@@ -30,6 +38,9 @@ export class PicnicApi {
   public newProducts = () => this.send<NewProducts>("new");
 
   public search = (term: string) => this.send<Product[]>("search", { term });
+
+  /** One request to Picnic, unless the sheet was opened a few minutes ago. */
+  public sheet = (product_id: string) => this.send<ProductSheet>("product", { product_id });
 
   public add = (product_id: string) => this.send<void>("list/add", { product_id });
 

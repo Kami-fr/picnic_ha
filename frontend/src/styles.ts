@@ -222,6 +222,22 @@ export const sharedStyles = css`
     inset: -4px 0;
   }
 
+  /* A product's picture and name: touched, they open its window. */
+  .open {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    font-size: inherit;
+    text-align: left;
+  }
+
   .empty {
     padding: 40px 24px;
     text-align: center;

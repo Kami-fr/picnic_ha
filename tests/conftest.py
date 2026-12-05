@@ -36,6 +36,7 @@ from custom_components.picnic_ha.models import (
     Place,
     Product,
     ProductPage,
+    ProductSheet,
     delivered_products,
 )
 from custom_components.picnic_ha.usual import UsualProduct
@@ -336,6 +337,7 @@ class FakeCartClient(PicnicClient):
         self.sections: dict[str, list[Product]] = {}
         self.places: dict[str, Place] = {}
         self.ingredients: dict[str, str] = {}
+        self.sheets: dict[str, ProductSheet] = {}
         self.stock: dict[str, bool] = {}
         self.pages: list[str] = []
         self.slot: str | None = None
@@ -432,7 +434,9 @@ class FakeCartClient(PicnicClient):
         await asyncio.sleep(0)
         self._read(f"place {product_id}")
         return ProductPage(
-            self.places.get(product_id), self.ingredients.get(product_id, "")
+            self.places.get(product_id),
+            self.ingredients.get(product_id, ""),
+            self.sheets.get(product_id, ProductSheet()),
         )
 
     async def get_deliveries(

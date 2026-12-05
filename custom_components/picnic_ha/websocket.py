@@ -21,7 +21,7 @@ from .account import ALWAYS, NEVER, ONCE, Account, UnknownProductError
 from .api import PicnicAuthError, PicnicError, error_key
 from .const import DOMAIN, MAX_QUANTITY
 from .equivalents import Equivalent
-from .models import Cart, DeliverySlot, DeliverySummary, Product
+from .models import Cart, DeliverySlot, DeliverySummary, Product, ProductSheet
 from .usual import CartLine, UsualProduct
 
 if TYPE_CHECKING:
@@ -141,6 +141,10 @@ async def _new(account: Account, message: Message) -> Message:
     }
 
 
+async def _sheet(account: Account, message: Message) -> Message:
+    return describe_sheet(account, await account.async_sheet(message["product_id"]))
+
+
 async def _add(account: Account, message: Message) -> None:
     account.async_add(message["product_id"], message["quantity"])
 
@@ -220,6 +224,7 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
     "search": ({vol.Required("term"): _TEXT}, _search),
     "promotions": ({}, _promotions),
     "new": ({}, _new),
+    "product": (_PRODUCT, _sheet),
     "list/add": ({**_PRODUCT, vol.Optional("quantity", default=1): _QUANTITY}, _add),
     "list/update": (
         {
@@ -293,6 +298,29 @@ def describe(account: Account, product: Product) -> Message:
         "new": product.is_new,
         "not_vegetarian": account.kind_of(product),
         "image_url": _image(account, product.image_id),
+    }
+
+
+def describe_sheet(account: Account, sheet: ProductSheet) -> Message:
+    """Describe a product's sheet; texts keep Picnic's `**bold**`."""
+
+    return {
+        "highlights": list(sheet.highlights),
+        "description": sheet.description,
+        "contains": list(sheet.contains),
+        "may_contain": list(sheet.may_contain),
+        "sections": [
+            {
+                "title": section.title,
+                "paragraphs": list(section.paragraphs),
+                "rows": [
+                    {"name": row.name, "value": row.value, "part": row.part}
+                    for row in section.rows
+                ],
+            }
+            for section in sheet.sections
+        ],
+        "alternatives": [describe(account, product) for product in sheet.alternatives],
     }
 
 

@@ -24,6 +24,31 @@ export interface Product {
   image_url: string | null;
 }
 
+/** A line of a table; `part` for a detail of the line above: "dont sucre". */
+export interface SheetRow {
+  name: string;
+  value: string;
+  part: boolean;
+}
+
+/** A folded section of a product's page: ingredients, nutrition facts… */
+export interface SheetSection {
+  title: string;
+  paragraphs: string[];
+  rows: SheetRow[];
+}
+
+/** What a product's page tells; texts keep Picnic's `**bold**` and line breaks. */
+export interface ProductSheet {
+  highlights: string[];
+  description: string;
+  contains: string[];
+  may_contain: string[];
+  sections: SheetSection[];
+  /** Picnic's first alternatives. */
+  alternatives: Product[];
+}
+
 export interface NewProducts {
   sections: Product[];
   promotions: Product[];
