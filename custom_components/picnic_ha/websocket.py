@@ -194,6 +194,18 @@ async def _take_substitute(account: Account, message: Message) -> None:
     account.async_take_substitute(message["product_id"], message["other_id"])
 
 
+async def _add_variant(account: Account, message: Message) -> None:
+    account.async_add_variant(message["product_id"], message["other_id"])
+
+
+async def _remove_variant(account: Account, message: Message) -> None:
+    account.async_remove_variant(message["product_id"], message["other_id"])
+
+
+async def _choose_variant(account: Account, message: Message) -> None:
+    account.async_choose_variant(message["product_id"], message["other_id"])
+
+
 async def _vegetarian(account: Account, message: Message) -> None:
     account.async_set_vegetarian(message["vegetarian"])
 
@@ -261,6 +273,9 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
     "substitute/add": (_PAIR, _add_substitute),
     "substitute/remove": (_PAIR, _remove_substitute),
     "substitute/take": (_PAIR, _take_substitute),
+    "variant/add": (_PAIR, _add_variant),
+    "variant/remove": (_PAIR, _remove_variant),
+    "variant/choose": (_PAIR, _choose_variant),
     "vegetarian": ({vol.Required("vegetarian"): bool}, _vegetarian),
     "hiding": (
         {
@@ -416,6 +431,11 @@ def _item(account: Account, item: UsualProduct) -> Message:
             describe(account, account.substitute_product(substitute))
             for substitute in item.substitutes
         ],
+        "variants": [
+            describe(account, account.substitute_product(variant))
+            for variant in item.variants
+        ],
+        "formats": [describe(account, product) for product in account.formats(item)],
         "proposal": {
             "product": describe(account, proposal.product),
             "quantity": proposal.quantity,

@@ -188,6 +188,35 @@ export function sorted(products: Product[], state: State): Sorted {
   return found;
 }
 
+/**
+ * The sizes of a product together: Picnic names them alike. In the order of the
+ * first one met, each group the cheapest first.
+ */
+export function grouped(products: Product[]): Product[][] {
+  const groups = new Map<string, Product[]>();
+
+  for (const product of products) {
+    const group = groups.get(product.name);
+
+    if (group) {
+      group.push(product);
+    } else {
+      groups.set(product.name, [product]);
+    }
+  }
+
+  return [...groups.values()].map((group) =>
+    [...group].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity)),
+  );
+}
+
+/** An item's product and its variants, the cheapest per unit first. */
+export function choices(item: Item): Product[] {
+  return [item.product, ...item.variants].sort(
+    (a, b) => (a.unit_price ?? Infinity) - (b.unit_price ?? Infinity),
+  );
+}
+
 /** Several lists put aside together. */
 export function joined(...all: Sorted[]): Sorted {
   return {

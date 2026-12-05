@@ -7,6 +7,8 @@ import {
   byAisle,
   chosenSlot,
   cheaperOnPromotion,
+  choices,
+  grouped,
   hasWords,
   hiddenBy,
   joined,
@@ -56,6 +58,8 @@ function item(id: string, price: number | null, more: Partial<Item> = {}): Item 
     equivalent: null,
     out_of_stock: false,
     substitutes: [],
+    variants: [],
+    formats: [],
     proposal: null,
     last_purchase: null,
     ...more,
@@ -356,6 +360,26 @@ describe("hidden aisles, sections and words", () => {
     expect(withWord(hiding, " tic TAC ")).toBe(hiding);
     expect(withWord(hiding, "  ")).toBe(hiding);
     expect(withWord(hiding, "Tassimo ").words).toEqual(["Tic Tac", "Tassimo"]);
+  });
+});
+
+describe("variants and sizes", () => {
+  it("groups the sizes Picnic names alike, the cheapest first", () => {
+    const small = product("Emmental", 179, { unit_quantity: "160 g" });
+    const big = product("Emmental", 849, { unit_quantity: "750 g", id: "big" });
+    const other = product("Comté", 300);
+
+    expect(grouped([big, other, small])).toEqual([[small, big], [other]]);
+  });
+
+  it("puts an item's choices the cheapest per unit first", () => {
+    const usual = product("usual", 179, { unit_price: 11.19 });
+    const big = product("big", 849, { unit_price: 11.32 });
+    const promo = product("promo", 500, { unit_price: 9.5 });
+
+    expect(
+      choices(item("usual", 179, { product: usual, variants: [big, promo] })).map((one) => one.id),
+    ).toEqual(["promo", "usual", "big"]);
   });
 });
 

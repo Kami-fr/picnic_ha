@@ -34,6 +34,12 @@ usual shopping list, follow purchase history, and see delivery slots.
   out of stock, in order. The first available is then shown under it: *Take it*
   puts it in its place until the usual product is back. Without a substitute,
   the closest product is proposed. A product out of stock stays out of the cart.
+- **Variants**: other sizes or flavours of a product of the list, each on its
+  own line under it with its price per kilo; a touch buys that one from now on.
+  The other sizes Picnic sells are proposed in the product's window. Out of
+  stock, a variant comes before the substitutes.
+- **Sizes together**: in a search, the promos and the new products, the sizes
+  of a product share one row, a pill for each.
 - **Promos**: those on the list first, then those cheaper than the list,
   then all of them.
 - **New**: the new products of the list's aisles, then all of Picnic's other

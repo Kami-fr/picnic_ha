@@ -82,6 +82,10 @@ export interface Item {
   out_of_stock: boolean;
   /** In the order to try them. */
   substitutes: Product[];
+  /** As good as its product: another size, another flavour. */
+  variants: Product[];
+  /** Other sizes Picnic sells of its product, not variants yet: the cheapest first. */
+  formats: Product[];
   /** What could replace it now: a substitute (`chosen`) or the closest product. */
   proposal: { product: Product; quantity: number; chosen: boolean } | null;
   /** When a delivery last brought it, over the last year. */

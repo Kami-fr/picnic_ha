@@ -5,7 +5,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { details, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { byAisle, stepped, taken } from "../services/list";
+import { byAisle, choices, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { Equivalent, Item } from "../types";
 
@@ -82,6 +82,49 @@ export class PhListView extends LitElement {
       .equivalent .button {
         padding: 0 12px;
       }
+
+      .variants {
+        margin: -4px 12px 10px 44px;
+      }
+
+      .variant {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 48px;
+        padding: 4px 8px;
+        border: none;
+        border-radius: 12px;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        background: none;
+      }
+
+      .variant[aria-checked="true"] {
+        background: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
+      }
+
+      .variant .name {
+        font-size: 14px;
+      }
+
+      .variant .muted {
+        font-size: 13px;
+      }
+
+      .radio {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        border: 2px solid var(--ph-muted);
+        border-radius: 50%;
+      }
+
+      [aria-checked="true"] > .radio {
+        border: 6px solid var(--ph-primary);
+      }
     `,
   ];
 
@@ -143,6 +186,7 @@ export class PhListView extends LitElement {
               ></ph-stepper>`
             : html`<span class="muted times">× ${quantity}</span>`}
         </div>
+        ${item.selected && item.variants.length ? this.renderVariants(item) : nothing}
         ${item.selected && item.proposal ? this.renderProposal(item, item.proposal) : nothing}
         ${item.selected && item.equivalent
           ? this.renderEquivalent(item, item.equivalent)
@@ -163,7 +207,40 @@ export class PhListView extends LitElement {
       : html`<span class="chip">${localize("this_time")}</span>`;
   }
 
-  /** Out of stock: a substitute is taken at once, the closest one is to be confirmed. */
+  /** One sub-line per variant, with its price per unit: a touch takes it from now on. */
+  private renderVariants(item: Item) {
+    const { api, busy, format, localize, run } = this.ctx;
+    const id = item.product_id;
+
+    return html`
+      <div class="variants" role="radiogroup" aria-label=${localize("variants_of", { name: item.name })}>
+        ${choices(item).map((product) => {
+          const chosen = product.id === id;
+          const amount = [product.unit_quantity, format.money(product.price), format.unitPrice(product)];
+
+          return html`<button
+            class="variant"
+            role="radio"
+            aria-checked=${chosen ? "true" : "false"}
+            ?disabled=${busy.has(id)}
+            @click=${() => chosen || run(id, () => api.chooseVariant(id, product.id))}
+          >
+            <span class="radio"></span>
+            ${photo(product.image_url, "small")}
+            <div class="grow">
+              ${product.name === item.product.name
+                ? nothing
+                : html`<div class="name one-line">${product.name}</div>`}
+              <div class="muted one-line">${amount.filter(Boolean).join(" · ")}</div>
+            </div>
+            ${promotionChip(product, format)}
+          </button>`;
+        })}
+      </div>
+    `;
+  }
+
+  /** Out of stock: a variant or a substitute is taken at once, the closest one is to be confirmed. */
   private renderProposal(item: Item, proposal: NonNullable<Item["proposal"]>) {
     const { api, busy, format, localize, open, run } = this.ctx;
     const { product, quantity, chosen } = proposal;
@@ -176,7 +253,14 @@ export class PhListView extends LitElement {
         <div class="grow">
           <div class="name">${product.name}</div>
           <div class="muted one-line">
-            ${[chosen ? product.unit_quantity : localize("closest"), amount]
+            ${[
+              chosen
+                ? item.variants.some((one) => one.id === product.id)
+                  ? `${localize("variant")} · ${product.unit_quantity ?? ""}`
+                  : product.unit_quantity
+                : localize("closest"),
+              amount,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </div>

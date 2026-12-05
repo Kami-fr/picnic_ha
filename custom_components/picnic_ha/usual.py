@@ -40,7 +40,10 @@ class Swap:
 
 @dataclass
 class Substitute:
-    """A product that will do when the usual one is out of stock."""
+    """A product that will do when the usual one is out of stock.
+
+    Also what a variant is: another product the household takes as well.
+    """
 
     product_id: str
     name: str
@@ -54,6 +57,8 @@ class UsualProduct:
 
     `name` is the household's, `product_name` is Picnic's. Unticking a product
     keeps its quantity for the next time. `substitutes` are in the order to try them.
+    `variants` are as good as the product itself (another size, another flavour):
+    one of them is chosen instead of it, for good, until another one is.
     """
 
     product_id: str
@@ -69,6 +74,7 @@ class UsualProduct:
     refused: list[str] = field(default_factory=list)
     swap: Swap | None = None
     substitutes: list[Substitute] = field(default_factory=list)
+    variants: list[Substitute] = field(default_factory=list)
 
     def line(self) -> CartLine:
         """Return what to put in the cart for it this time."""
@@ -94,6 +100,9 @@ class UsualProduct:
                 "substitutes": [
                     Substitute(**substitute)
                     for substitute in data.get("substitutes", ())
+                ],
+                "variants": [
+                    Substitute(**variant) for variant in data.get("variants", ())
                 ],
             }
         )

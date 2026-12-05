@@ -9,8 +9,8 @@ export type Dialog =
   /** Any product of the catalogue, as the screen that opens it shows it. */
   | { kind: "product"; product: Product }
   | { kind: "equivalent"; id: string }
-  /** `take`: buy the one chosen this time too. */
-  | { kind: "substitute"; id: string; take: boolean }
+  /** `take`: buy the one chosen this time too; `variant`: choose a variant instead. */
+  | { kind: "substitute"; id: string; take: boolean; variant?: boolean }
   | { kind: "slot" }
   /** The aisles, sections and words hidden. */
   | { kind: "hidden" };

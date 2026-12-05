@@ -81,7 +81,8 @@ class UnknownProductError(Exception):
 class Proposal:
     """What could replace a product that is out of stock.
 
-    `chosen` when it is one of its substitutes, not just the closest product.
+    `chosen` when it is one of its variants or substitutes, not just the closest
+    product.
     """
 
     product: Product
@@ -632,7 +633,8 @@ class Account:
         if item.swap is not None or not self.is_out_of_stock(item):
             return None
         usual = self._products.get(item.product_id)
-        for substitute in item.substitutes:
+        # Another size or flavour of the same before another product.
+        for substitute in (*item.variants, *item.substitutes):
             product = self.substitute_product(substitute)
             if product.available is not False:
                 return Proposal(product, self._quantity_of(item, product), chosen=True)
@@ -718,6 +720,96 @@ class Account:
         self._list_changed()
         if other.available is None:
             self._products.setdefault(other_id, other)
+            self._in_background(self._async_check(other_id), "stock")
+
+    # Variants
+
+    def formats(self, item: UsualProduct) -> list[Product]:
+        """Return the other sizes Picnic sells of an item's product, the cheapest first.
+
+        Picnic names every size of a product alike. Only what was read already: the
+        item's section every day, searches since the start.
+        """
+
+        usual = self.product(item.product_id)
+        name = usual.name if usual else item.product_name
+        if not name:
+            return []
+        taken = {item.product_id, *(variant.product_id for variant in item.variants)}
+        found = {
+            product.id: product
+            for product in (*self._products.values(), *self._seen.values())
+            if product.name == name and product.id not in taken
+        }
+        return sorted(found.values(), key=lambda product: product.price or 0)
+
+    @callback
+    def async_add_variant(self, product_id: str, other_id: str) -> None:
+        """Count another product as a variant of an item."""
+
+        item = self.item(product_id)
+        if (other := self.product(other_id)) is None:
+            raise UnknownProductError(other_id)
+        if self._is_listed(other_id) or any(
+            variant.product_id == other_id for variant in item.variants
+        ):
+            return
+        self._products.setdefault(other_id, other)
+        item.variants.append(
+            Substitute(
+                other_id, other.name or other_id, other.unit_quantity, other.image_id
+            )
+        )
+        self._list_changed()
+
+    @callback
+    def async_remove_variant(self, product_id: str, other_id: str) -> None:
+        """Take a product off the variants of an item."""
+
+        item = self.item(product_id)
+        item.variants = [
+            variant for variant in item.variants if variant.product_id != other_id
+        ]
+        self._list_changed()
+
+    @callback
+    def async_choose_variant(self, product_id: str, other_id: str) -> None:
+        """Buy a variant instead of the product, until another one is chosen.
+
+        The product becomes a variant in its turn; the name at home, the number and
+        the place in the list stay.
+        """
+
+        item = self.item(product_id)
+        chosen = next(
+            (variant for variant in item.variants if variant.product_id == other_id),
+            None,
+        )
+        if chosen is None:
+            raise UnknownProductError(other_id)
+        usual = self.product(item.product_id)
+        before = Substitute(
+            item.product_id,
+            (usual.name if usual else None) or item.product_name or item.name,
+            item.unit_quantity,
+            item.image_id,
+        )
+        other = self.product(other_id)
+        item.product_id = other_id
+        item.product_name = (other.name if other else None) or chosen.name
+        item.unit_quantity = other.unit_quantity if other else chosen.unit_quantity
+        item.image_id = other.image_id if other else chosen.image_id
+        item.swap = None
+        item.variants = [
+            before if variant is chosen else variant for variant in item.variants
+        ]
+        item.substitutes = [
+            substitute
+            for substitute in item.substitutes
+            if substitute.product_id != other_id
+        ]
+        self._list_changed()
+        if other is None or other.available is None:
             self._in_background(self._async_check(other_id), "stock")
 
     # What is in the products

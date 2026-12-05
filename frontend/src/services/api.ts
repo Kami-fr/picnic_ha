@@ -76,6 +76,16 @@ export class PicnicApi {
   public takeSubstitute = (product_id: string, other_id: string) =>
     this.send<void>("substitute/take", { product_id, other_id });
 
+  public addVariant = (product_id: string, other_id: string) =>
+    this.send<void>("variant/add", { product_id, other_id });
+
+  public removeVariant = (product_id: string, other_id: string) =>
+    this.send<void>("variant/remove", { product_id, other_id });
+
+  /** Bought instead of the product from now on; the product becomes a variant. */
+  public chooseVariant = (product_id: string, other_id: string) =>
+    this.send<void>("variant/choose", { product_id, other_id });
+
   public changeCart = (product_id: string, change: number) =>
     this.send<void>("cart/change", { product_id, change });
 

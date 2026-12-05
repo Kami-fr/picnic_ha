@@ -33,6 +33,9 @@ export class PhSubstituteDialog extends LitElement {
 
   @property({ type: Boolean }) public take = false;
 
+  /** A variant is chosen, not a substitute. */
+  @property({ type: Boolean }) public variant = false;
+
   @state() private family?: Product[];
 
   @state() private found?: Product[];
@@ -72,7 +75,9 @@ export class PhSubstituteDialog extends LitElement {
 
     return html`
       <ph-dialog
-        .heading=${localize("substitute_for", { name: this.item.name })}
+        .heading=${localize(this.variant ? "variant_for" : "substitute_for", {
+          name: this.item.name,
+        })}
         .closeLabel=${localize("close")}
       >
         <form role="search" @submit=${this.submit}>
@@ -104,7 +109,7 @@ export class PhSubstituteDialog extends LitElement {
 
     const known = new Set([
       this.item.product_id,
-      ...this.item.substitutes.map((product) => product.id),
+      ...(this.variant ? this.item.variants : this.item.substitutes).map((product) => product.id),
     ]);
     const others = (products ?? []).filter((product) => !known.has(product.id));
     const found = sorted(others, this.ctx.state);
@@ -160,6 +165,11 @@ export class PhSubstituteDialog extends LitElement {
     const { api, close, open, run } = this.ctx;
     const id = this.item.product_id;
     const done = await run("substitute", async () => {
+      if (this.variant) {
+        await api.addVariant(id, product.id);
+        return;
+      }
+
       await api.addSubstitute(id, product.id);
 
       if (this.take) {

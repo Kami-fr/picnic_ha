@@ -161,6 +161,7 @@ export class PhItemDialog extends LitElement {
               <button class="button soft back" @click=${this.undo}>${localize("take_back")}</button>`
           : nothing}
         <ph-product-sheet .ctx=${this.ctx} .productId=${product.id}></ph-product-sheet>
+        ${this.renderVariants()}
         <div class="section">${localize("substitutes")}</div>
         ${this.item.substitutes.map((substitute, index) =>
           this.renderSubstitute(substitute, index + 1),
@@ -180,6 +181,65 @@ export class PhItemDialog extends LitElement {
             .fallback=${product.image_url}
             @viewer-closed=${() => (this.zoomed = false)}
           ></ph-photo-viewer>`
+        : nothing}
+    `;
+  }
+
+  private renderVariants() {
+    const { api, busy, format, localize, open, run } = this.ctx;
+    const id = this.item.product_id;
+    const row = (product: Product, action: unknown) => html`
+      <div class="row substitute">
+        ${photo(product.image_url)}
+        <div class="grow">
+          <div class="name two">${product.name}</div>
+          <div class="muted">
+            ${[product.unit_quantity, format.money(product.price), format.unitPrice(product)]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+          ${promotionChip(product, format)} ${stockChip(product, localize)}
+        </div>
+        ${action}
+      </div>
+    `;
+
+    return html`
+      <div class="section">${localize("variants")}</div>
+      ${this.item.variants.map((product) =>
+        row(
+          product,
+          html`<button
+            class="round star"
+            aria-label="${localize("variant_remove")} : ${product.name}"
+            ?disabled=${busy.has("variant")}
+            @click=${() => run("variant", () => api.removeVariant(id, product.id))}
+          >
+            ${icon(mdiClose, 20)}
+          </button>`,
+        ),
+      )}
+      <button
+        class="button soft back"
+        @click=${() => open({ kind: "substitute", id, take: false, variant: true })}
+      >
+        ${icon(mdiPlus, 20)}${localize("variant_add")}
+      </button>
+      ${this.item.formats.length
+        ? html`<div class="section">${localize("formats")}</div>
+            ${this.item.formats.map((product) =>
+              row(
+                product,
+                html`<button
+                  class="round"
+                  aria-label="${localize("format_add")} : ${product.unit_quantity ?? product.name}"
+                  ?disabled=${busy.has("variant")}
+                  @click=${() => run("variant", () => api.addVariant(id, product.id))}
+                >
+                  ${icon(mdiPlus, 22)}
+                </button>`,
+              ),
+            )}`
         : nothing}
     `;
   }

@@ -14,7 +14,7 @@ import {
 import "../components/ph-product-row";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { cheaperOnPromotion, onPromotion, sorted, stepped, taken } from "../services/list";
+import { cheaperOnPromotion, grouped, onPromotion, sorted, stepped, taken } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { Item, Product } from "../types";
 
@@ -62,7 +62,7 @@ export class PhPromotionsView extends LitElement {
     ]);
     const others = (this.products ?? []).filter((product) => !shown.has(product.id));
     const found = sorted(others, state);
-    const rows = found.shown;
+    const rows = grouped(found.shown);
 
     if (others.length + mine.length + cheaper.length === 0) {
       return html`<div class="empty">
@@ -82,12 +82,7 @@ export class PhPromotionsView extends LitElement {
       ${rows.length
         ? html`<div class="section">${localize("promo_all")} · ${rows.length}</div>
             <div class="card">
-              ${repeat(
-                rows,
-                (product) => product.id,
-                (product) =>
-                  html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`,
-              )}
+              ${repeat(rows, (group) => group[0].id, this.groupRow)}
             </div>`
         : nothing}
       ${hiddenLine(found, this.showAll, this.ctx, this.toggle)}
@@ -101,6 +96,14 @@ export class PhPromotionsView extends LitElement {
 
   private productRow = (product: Product) =>
     html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`;
+
+  /** The sizes of one product on one row, the cheapest first. */
+  private groupRow = (group: Product[]) =>
+    html`<ph-product-row
+      .ctx=${this.ctx}
+      .product=${group[0]}
+      .formats=${group}
+    ></ph-product-row>`;
 
   private renderMine(item: Item) {
     const { change, format, localize } = this.ctx;

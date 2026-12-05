@@ -424,6 +424,47 @@ async def test_hidden_aisles_sections_and_words(panel: Panel) -> None:
     assert account.place_of(client.products[3]) == ("580", "5800")
 
 
+async def test_variants_of_a_usual_product(panel: Panel) -> None:
+    account = panel.account
+    account.client.sections["20"].append(
+        replace(product("s5", "Café moulu", 799, 15.98), unit_quantity="500 g")
+    )
+    await panel.send("subscribe")
+    await panel.send("refresh")
+
+    # Another size Picnic sells under the same name.
+    item = panel.states()[-1]["items"][0]
+    assert ([one["id"] for one in item["formats"]], item["variants"]) == (["s5"], [])
+
+    assert (await panel.send("variant/add", product_id="s1", other_id="s5"))["success"]
+    item = panel.states()[-1]["items"][0]
+    assert [one["id"] for one in item["variants"]] == ["s5"]
+    assert item["formats"] == []
+
+    # Chosen for good: the usual product becomes a variant in its turn.
+    assert (await panel.send("variant/choose", product_id="s1", other_id="s5"))[
+        "success"
+    ]
+    item = panel.states()[-1]["items"][0]
+    assert (item["product_id"], item["name"], item["quantity"]) == ("s5", "Café", 1)
+    assert [one["id"] for one in item["variants"]] == ["s1"]
+    usual = account.items[0]
+    assert UsualProduct.from_dict(usual.as_dict()) == usual
+
+    # Out of stock: a variant before a substitute.
+    await panel.send("substitute/add", product_id="s5", other_id="s2")
+    account._products["s5"] = replace(account._products["s5"], available=False)
+    account._products["s1"] = replace(account._products["s1"], available=True)
+    account._list_changed()
+    proposal = panel.states()[-1]["items"][0]["proposal"]
+    assert (proposal["product"]["id"], proposal["chosen"]) == ("s1", True)
+
+    await panel.send("variant/remove", product_id="s5", other_id="s1")
+    assert panel.states()[-1]["items"][0]["variants"] == []
+    failed = await panel.send("variant/choose", product_id="s5", other_id="s1")
+    assert not failed["success"]
+
+
 async def test_no_switch_in_a_shop_that_is_not_french(
     panel: Panel, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -5,7 +5,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { hiddenLine, hiddenSections } from "../components/parts";
 import "../components/ph-product-row";
 import type { Context } from "../context";
-import { joined, sorted } from "../services/list";
+import { grouped, joined, sorted } from "../services/list";
 import { sharedStyles } from "../styles";
 import type { NewProducts, Product } from "../types";
 
@@ -72,11 +72,21 @@ export class PhNewView extends LitElement {
   private productRow = (product: Product) =>
     html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`;
 
+  /** The sizes of one product on one row, the cheapest first. */
+  private groupRow = (group: Product[]) =>
+    html`<ph-product-row
+      .ctx=${this.ctx}
+      .product=${group[0]}
+      .formats=${group}
+    ></ph-product-row>`;
+
   private renderProducts(title: string, products: Product[]) {
-    return products.length
-      ? html`<div class="section">${title} · ${products.length}</div>
+    const groups = grouped(products);
+
+    return groups.length
+      ? html`<div class="section">${title} · ${groups.length}</div>
           <div class="card">
-            ${repeat(products, (product) => product.id, this.productRow)}
+            ${repeat(groups, (group) => group[0].id, this.groupRow)}
           </div>`
       : nothing;
   }

@@ -779,6 +779,7 @@ export class PicnicHaPanel extends LitElement {
         .ctx=${ctx}
         .item=${item}
         .take=${dialog.take}
+        .variant=${dialog.variant ?? false}
         @dialog-closed=${this.close}
       ></ph-substitute-dialog>`;
     }

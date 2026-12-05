@@ -6,7 +6,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { hiddenLine, hiddenSections, icon } from "../components/parts";
 import "../components/ph-product-row";
 import type { Context } from "../context";
-import { sorted } from "../services/list";
+import { grouped, sorted } from "../services/list";
 import { fieldStyles, sharedStyles } from "../styles";
 import type { Product } from "../types";
 
@@ -113,7 +113,7 @@ export class PhSearchView extends LitElement {
     return html`
       ${shown.length
         ? html`<div class="card">
-            ${repeat(shown, (product) => product.id, this.productRow)}
+            ${repeat(grouped(shown), (group) => group[0].id, this.groupRow)}
           </div>`
         : nothing}
       ${hiddenLine(found, this.showAll, this.ctx, this.toggle)}
@@ -127,6 +127,14 @@ export class PhSearchView extends LitElement {
 
   private productRow = (product: Product) =>
     html`<ph-product-row .ctx=${this.ctx} .product=${product}></ph-product-row>`;
+
+  /** The sizes of one product on one row, the cheapest first. */
+  private groupRow = (group: Product[]) =>
+    html`<ph-product-row
+      .ctx=${this.ctx}
+      .product=${group[0]}
+      .formats=${group}
+    ></ph-product-row>`;
 
   private submit = (event: SubmitEvent) => {
     event.preventDefault();

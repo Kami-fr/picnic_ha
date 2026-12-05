@@ -1,6 +1,6 @@
 import { mdiPlus, mdiStar } from "@mdi/js";
-import { LitElement, css, html } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { LitElement, css, html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
 
 import type { Context } from "../context";
 import { sharedStyles } from "../styles";
@@ -23,6 +23,11 @@ export class PhProductRow extends LitElement {
 
   @property({ attribute: false }) public product!: Product;
 
+  /** The sizes of the same product, the cheapest first: one row for all of them. */
+  @property({ attribute: false }) public formats: Product[] = [];
+
+  @state() private chosen?: string;
+
   public static styles = [
     sharedStyles,
     css`
@@ -35,12 +40,36 @@ export class PhProductRow extends LitElement {
         min-height: 80px;
         gap: 10px;
       }
+
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: -6px 12px 10px 84px;
+      }
+
+      .pill {
+        min-height: 32px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 16px;
+        font: inherit;
+        font-size: 13px;
+        color: inherit;
+        background: var(--ph-ground);
+      }
+
+      .pill[aria-pressed="true"] {
+        font-weight: 500;
+        color: color-mix(in srgb, var(--ph-primary) 80%, var(--primary-text-color, #212121));
+        background: var(--ph-tint);
+      }
     `,
   ];
 
   protected render() {
     const { busy, format, localize, state } = this.ctx;
-    const product = this.product;
+    const product = this.shown;
     const listed = state.items.some((item) => item.product_id === product.id);
 
     return html`
@@ -76,12 +105,30 @@ export class PhProductRow extends LitElement {
           ${icon(mdiPlus, 22)}
         </button>
       </div>
+      ${this.formats.length > 1
+        ? html`<div class="pills">
+            ${this.formats.map(
+              (format) => html`<button
+                class="pill"
+                aria-pressed=${format.id === product.id ? "true" : "false"}
+                @click=${() => (this.chosen = format.id)}
+              >
+                ${format.unit_quantity ?? format.name}
+              </button>`,
+            )}
+          </div>`
+        : nothing}
     `;
+  }
+
+  /** The size chosen among the pills, the first one until then. */
+  private get shown(): Product {
+    return this.formats.find((format) => format.id === this.chosen) ?? this.product;
   }
 
   private async toggle(listed: boolean) {
     const { api, localize, notify, run } = this.ctx;
-    const { id, name } = this.product;
+    const { id, name } = this.shown;
 
     if ((await run(id, () => (listed ? api.remove(id) : api.add(id)))) && !listed) {
       notify(localize("added_to_list", { name }));
@@ -90,7 +137,7 @@ export class PhProductRow extends LitElement {
 
   private addToCart = async () => {
     const { api, localize, notify, run } = this.ctx;
-    const { id, name } = this.product;
+    const { id, name } = this.shown;
 
     if (await run(id, () => api.changeCart(id, 1))) {
       notify(localize("added_to_cart", { name }));
