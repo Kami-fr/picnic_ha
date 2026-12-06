@@ -57,12 +57,16 @@ export function itemPrice(item: Item): number {
     .reduce((total, choice) => total + (priceOf(choice.product, choice.quantity) ?? 0), 0);
 }
 
-/** "2 × 160 g, 1 × 750 g": what an item takes, named by what tells its choices apart. */
+/**
+ * "2 × 160 g, 1 × 750 g": what an item takes, named by what tells apart the
+ * choices taken; one alone, by what tells it apart from the others.
+ */
 export function mixLabel(item: Item): string {
-  const all = choices(item).map((choice) => choice.product);
+  const mix = takenChoices(item);
+  const apart = (mix.length > 1 ? mix : choices(item)).map((choice) => choice.product);
 
-  return takenChoices(item)
-    .map((choice) => `${choice.quantity} × ${choiceLabel(choice.product, all)}`)
+  return mix
+    .map((choice) => `${choice.quantity} × ${choiceLabel(choice.product, apart)}`)
     .join(", ");
 }
 

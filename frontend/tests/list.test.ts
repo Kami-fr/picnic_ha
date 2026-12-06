@@ -203,6 +203,10 @@ describe("several variants at once", () => {
     const cheese = item("small", 179, { product: small, quantity: 2, variants: [big, thin] });
 
     expect(mixLabel(cheese)).toBe("2 × 160 g, 1 × 750 g");
+    const president = { ...product("Président emmental râpé", 205, { id: "p" }), quantity: 0 };
+    const brands = item("small", 179, { product: small, variants: [big, president] });
+    expect(mixLabel(brands)).toBe("1 × 160 g, 1 × 750 g");
+    expect(mixLabel({ ...brands, variants: [president] })).toBe("1 × 160 g");
     expect([itemCount(cheese), itemPrice(cheese)]).toEqual([3, 2 * 179 + 849]);
     expect(listTotal([cheese])).toBe(2 * 179 + 849);
   });

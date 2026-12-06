@@ -212,6 +212,7 @@ export class PhListView extends LitElement {
   /**
    * The product and its variants, the cheapest per unit first, each with its own
    * stepper: at 0 it is not taken. Several are taken at once, each with its number.
+   * The last one taken stops at 1, like the stepper of any item: the box unticks it.
    */
   private renderVariants(item: Item) {
     const { change, format, localize } = this.ctx;
@@ -238,6 +239,7 @@ export class PhListView extends LitElement {
               </div>
               <ph-stepper
                 .value=${quantity}
+                .min=${quantity && quantity === itemCount(item) ? 1 : 0}
                 .lessLabel=${localize("less", { name: `${item.name} ${label}` })}
                 .moreLabel=${localize("plus", { name: `${item.name} ${label}` })}
                 @step=${(event: CustomEvent<number>) =>
