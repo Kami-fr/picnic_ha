@@ -68,6 +68,11 @@ export interface Equivalent {
   percent: number;
 }
 
+/** A variant of an item, and how many of it are taken: at 0, not this time. */
+export interface Variant extends Product {
+  quantity: number;
+}
+
 export interface Item {
   product_id: string;
   name: string;
@@ -82,8 +87,8 @@ export interface Item {
   out_of_stock: boolean;
   /** In the order to try them. */
   substitutes: Product[];
-  /** As good as its product: another size, another flavour. */
-  variants: Product[];
+  /** As good as its product: another size, another flavour; taken along with it or instead. */
+  variants: Variant[];
   /** Other sizes Picnic sells of its product, not variants yet: the cheapest first. */
   formats: Product[];
   /** What could replace it now: a substitute (`chosen`) or the closest product. */

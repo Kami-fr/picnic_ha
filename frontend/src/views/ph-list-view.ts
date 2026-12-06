@@ -5,9 +5,19 @@ import { repeat } from "lit/directives/repeat.js";
 import { details, kindChip, photo, promotionChip, stockChip } from "../components/parts";
 import "../components/ph-stepper";
 import type { Context } from "../context";
-import { byAisle, choiceLabel, choices, stepped, taken } from "../services/list";
+import {
+  type Choice,
+  byAisle,
+  choiceLabel,
+  choices,
+  itemCount,
+  itemPrice,
+  mixLabel,
+  stepped,
+  taken,
+} from "../services/list";
 import { sharedStyles } from "../styles";
-import type { Item, Product } from "../types";
+import type { Item } from "../types";
 
 /** The usual products, aisle by aisle, with the cheaper ones right under. */
 @customElement("ph-list-view")
@@ -91,18 +101,13 @@ export class PhListView extends LitElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        width: 100%;
         min-height: 48px;
-        padding: 4px 8px;
-        border: none;
+        padding: 4px 4px 4px 8px;
         border-radius: 12px;
-        font: inherit;
-        color: inherit;
-        text-align: left;
-        background: none;
       }
 
-      .variant[aria-checked="true"] {
+      /* Taken this time: the quiet ground of a chosen line. */
+      .variant.taken {
         background: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent);
       }
 
@@ -114,22 +119,8 @@ export class PhListView extends LitElement {
         font-size: 13px;
       }
 
-      .variant .difference {
-        flex: none;
-        font-size: 13px;
-        color: var(--ph-muted);
-      }
-
-      .radio {
-        width: 20px;
-        height: 20px;
-        flex: none;
-        border: 2px solid var(--ph-muted);
-        border-radius: 50%;
-      }
-
-      [aria-checked="true"] > .radio {
-        border: 6px solid var(--ph-primary);
+      .variant .best {
+        color: color-mix(in srgb, var(--ph-good) 70%, var(--primary-text-color, #212121));
       }
     `,
   ];
@@ -158,6 +149,9 @@ export class PhListView extends LitElement {
   private renderItem(item: Item) {
     const { change, format, localize, open } = this.ctx;
     const { product, quantity } = taken(item);
+    // With variants, the steppers are on the lines under it: here, what they come to.
+    const mixed = item.variants.length > 0;
+    const count = mixed ? itemCount(item) : quantity;
 
     return html`
       <div>
@@ -177,12 +171,17 @@ export class PhListView extends LitElement {
             ${photo(product.image_url)}
             <div class="grow">
               <div class="name">${item.name}</div>
-              ${details(product, format)} ${promotionChip(product, format)}
+              ${mixed
+                ? html`<div class="muted">${mixLabel(item)}</div>
+                    <div class="muted">
+                      <span class="price">${format.money(itemPrice(item))}</span>
+                    </div>`
+                : html`${details(product, format)} ${promotionChip(product, format)}`}
               ${item.out_of_stock ? stockChip(product, localize) : this.renderSwap(item)}
               ${kindChip(product, this.ctx)}
             </div>
           </button>
-          ${item.selected
+          ${item.selected && !mixed
             ? html`<ph-stepper
                 .value=${quantity}
                 .lessLabel=${localize("less", { name: item.name })}
@@ -190,7 +189,7 @@ export class PhListView extends LitElement {
                 @step=${(event: CustomEvent<number>) =>
                   change(item, stepped(item, event.detail))}
               ></ph-stepper>`
-            : html`<span class="muted times">× ${quantity}</span>`}
+            : html`<span class="muted times">× ${count}</span>`}
         </div>
         ${item.selected && item.variants.length ? this.renderVariants(item) : nothing}
         ${item.selected && item.proposal ? this.renderProposal(item, item.proposal) : nothing}
@@ -210,50 +209,64 @@ export class PhListView extends LitElement {
       : html`<span class="chip">${localize("this_time")}</span>`;
   }
 
-  /** One sub-line per variant, with its price per unit: a touch takes it from now on. */
+  /**
+   * The product and its variants, the cheapest per unit first, each with its own
+   * stepper: at 0 it is not taken. Several are taken at once, each with its number.
+   */
   private renderVariants(item: Item) {
-    const { api, busy, format, localize, run } = this.ctx;
-    const id = item.product_id;
+    const { change, format, localize } = this.ctx;
+    const all = choices(item);
+    const products = all.map((choice) => choice.product);
 
     return html`
-      <div class="variants" role="radiogroup" aria-label=${localize("variants_of", { name: item.name })}>
-        ${choices(item).map((product, _, all) => {
-          const chosen = product.id === id;
-          const amount = [format.money(product.price), format.unitPrice(product)];
-          const difference = chosen ? null : this.difference(product, item.product);
+      <div class="variants" role="group" aria-label=${localize("variants_of", { name: item.name })}>
+        ${repeat(
+          all,
+          (choice) => choice.variant ?? "own",
+          (choice) => {
+            const { product, quantity } = choice;
+            const label = choiceLabel(product, products);
+            const amount = [format.money(product.price), format.unitPrice(product)];
 
-          return html`<button
-            class="variant"
-            role="radio"
-            aria-checked=${chosen ? "true" : "false"}
-            ?disabled=${busy.has(id)}
-            @click=${() => chosen || run(id, () => api.chooseVariant(id, product.id))}
-          >
-            <span class="radio"></span>
-            ${photo(product.image_url, "small")}
-            <div class="grow">
-              <div class="name one-line">${choiceLabel(product, all)}</div>
-              <div class="muted one-line">${amount.filter(Boolean).join(" · ")}</div>
-              ${promotionChip(product, format)}
-            </div>
-            ${difference ? html`<span class="difference">${difference}</span>` : nothing}
-          </button>`;
-        })}
+            return html`<div class="variant ${quantity ? "taken" : ""}">
+              ${photo(product.image_url, "small")}
+              <div class="grow">
+                <div class="name one-line">${label}</div>
+                <div class="muted one-line">${amount.filter(Boolean).join(" · ")}</div>
+                ${this.renderGap(choice, all[0])} ${promotionChip(product, format)}
+                ${stockChip(product, localize)}
+              </div>
+              <ph-stepper
+                .value=${quantity}
+                .lessLabel=${localize("less", { name: `${item.name} ${label}` })}
+                .moreLabel=${localize("plus", { name: `${item.name} ${label}` })}
+                @step=${(event: CustomEvent<number>) =>
+                  change(item, stepped(item, event.detail, choice.variant))}
+              ></ph-stepper>
+            </div>`;
+          },
+        )}
       </div>
     `;
   }
 
-  /** "+0,60 €" or "−0,30 €" against what is bought now; nothing when one price is not known. */
-  private difference(product: Product, now: Product): string | null {
-    const { format } = this.ctx;
+  /** "+0,94 €/kg" against the cheapest per unit, or that it is the cheapest; or nothing. */
+  private renderGap({ product }: Choice, cheapest: Choice) {
+    const { format, localize } = this.ctx;
+    const best = cheapest.product;
 
-    if (product.price === null || now.price === null || product.price === now.price) {
-      return null;
+    if (product.unit_price === null || best.unit_price === null || product.unit !== best.unit) {
+      return nothing;
     }
 
-    return product.price > now.price
-      ? `+${format.money(product.price - now.price)}`
-      : format.less(now.price - product.price);
+    const gap = product.unit_price - best.unit_price;
+    const unit = product.unit === "kg" || product.unit === "l" ? product.unit : "unit";
+
+    return gap < 0.005
+      ? html`<div class="muted one-line best">
+          ${localize(`cheapest_${unit}`)}
+        </div>`
+      : html`<div class="muted one-line">${format.unitDifference(gap, product.unit!)}</div>`;
   }
 
   /** Out of stock: a variant or a substitute is taken at once, the closest one is to be confirmed. */

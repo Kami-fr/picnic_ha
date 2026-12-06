@@ -21,10 +21,71 @@ export function taken(item: Item): { product: Product; quantity: number } {
   return item.swap ?? { product: item.product, quantity: item.quantity };
 }
 
+/** One of an item's choices: its own product (or its stand-in), or a variant by its id. */
+export interface Choice {
+  product: Product;
+  quantity: number;
+  variant: string | null;
+}
+
+/** Every choice of an item, taken or not, the cheapest per unit first. */
+export function choices(item: Item): Choice[] {
+  return [
+    { ...taken(item), variant: null },
+    ...item.variants.map((product) => ({
+      product,
+      quantity: product.quantity,
+      variant: product.id,
+    })),
+  ].sort((a, b) => (a.product.unit_price ?? Infinity) - (b.product.unit_price ?? Infinity));
+}
+
+/** What an item takes this time: its choices with a number. */
+export function takenChoices(item: Item): Choice[] {
+  return choices(item).filter((choice) => choice.quantity > 0);
+}
+
+/** How many products an item takes, all its choices together. */
+export function itemCount(item: Item): number {
+  return takenChoices(item).reduce((count, choice) => count + choice.quantity, 0);
+}
+
+/** What an item costs, without what is out of stock: that does not go in the cart. */
+export function itemPrice(item: Item): number {
+  return takenChoices(item)
+    .filter((choice) => choice.product.available !== false)
+    .reduce((total, choice) => total + (priceOf(choice.product, choice.quantity) ?? 0), 0);
+}
+
+/** "2 × 160 g, 1 × 750 g": what an item takes, named by what tells its choices apart. */
+export function mixLabel(item: Item): string {
+  const all = choices(item).map((choice) => choice.product);
+
+  return takenChoices(item)
+    .map((choice) => `${choice.quantity} × ${choiceLabel(choice.product, all)}`)
+    .join(", ");
+}
+
 /** What was just asked of an item. */
 export interface Asked {
   selected: boolean;
   quantity: number;
+  /** The number of its variants, by id. */
+  variants: Record<string, number>;
+}
+
+/** What is asked of an item now, from what it is and the change. */
+export function asking(item: Item, changes: Partial<Asked>): Asked {
+  const variants = Object.fromEntries(
+    item.variants.map((variant) => [variant.id, variant.quantity]),
+  );
+
+  return {
+    selected: item.selected,
+    quantity: taken(item).quantity,
+    ...changes,
+    variants: { ...variants, ...changes.variants },
+  };
 }
 
 /** The items as they were asked to be, before the answer comes back. */
@@ -37,42 +98,49 @@ export function withAsked(items: Item[], asked: ReadonlyMap<string, Asked>): Ite
     }
 
     const { selected, quantity } = wanted;
+    const variants = item.variants.map((variant) => ({
+      ...variant,
+      quantity: wanted.variants[variant.id] ?? variant.quantity,
+    }));
 
     return item.swap
-      ? { ...item, selected, swap: { ...item.swap, quantity } }
-      : { ...item, selected, quantity };
+      ? { ...item, selected, variants, swap: { ...item.swap, quantity } }
+      : { ...item, selected, variants, quantity };
   });
 }
 
 /**
- * What a press on plus or minus asks for. Zero is an item that is not ticked:
- * it keeps its number, and the plus takes it again with it.
+ * What a press on plus or minus asks for, on the item's own product or on one of
+ * its variants. Taking off the last one taken unticks the item: it keeps its
+ * numbers, and the plus takes it again with them.
  */
-export function stepped(item: Item, change: number): Partial<Asked> {
-  const next = taken(item).quantity + change;
+export function stepped(item: Item, change: number, variant: string | null = null): Partial<Asked> {
+  const before =
+    variant === null
+      ? taken(item).quantity
+      : (item.variants.find((one) => one.id === variant)?.quantity ?? 0);
+  const next = Math.max(0, before + change);
 
-  if (!item.selected || next <= 0) {
+  if (!item.selected || itemCount(item) - before + next <= 0) {
     return { selected: change > 0 };
   }
 
-  return { quantity: next };
+  return variant === null ? { quantity: next } : { variants: { [variant]: next } };
 }
 
 export function selectedItems(items: Item[]): Item[] {
   return items.filter((item) => item.selected);
 }
 
-/** Ticked, and in stock as far as is known: what goes in the cart. */
+/** Ticked, and something of it in stock as far as is known: what goes in the cart. */
 export function buyableItems(items: Item[]): Item[] {
-  return selectedItems(items).filter((item) => !item.out_of_stock);
+  return selectedItems(items).filter((item) =>
+    takenChoices(item).some((choice) => choice.product.available !== false),
+  );
 }
 
 export function listTotal(items: Item[]): number {
-  return buyableItems(items).reduce((total, item) => {
-    const { product, quantity } = taken(item);
-
-    return total + (priceOf(product, quantity) ?? 0);
-  }, 0);
+  return buyableItems(items).reduce((total, item) => total + itemPrice(item), 0);
 }
 
 export interface Group {
@@ -235,13 +303,6 @@ export function choiceLabel(product: Product, all: Product[]): string {
     .join(" · ");
 
   return label || product.name;
-}
-
-/** An item's product and its variants, the cheapest per unit first. */
-export function choices(item: Item): Product[] {
-  return [item.product, ...item.variants].sort(
-    (a, b) => (a.unit_price ?? Infinity) - (b.unit_price ?? Infinity),
-  );
 }
 
 /** Several lists put aside together. */

@@ -28,7 +28,7 @@ from custom_components.picnic_ha.models import (
     SheetRow,
     SheetSection,
 )
-from custom_components.picnic_ha.usual import UsualProduct
+from custom_components.picnic_ha.usual import CartLine, UsualProduct
 from custom_components.picnic_ha.websocket import async_setup_websocket
 
 from .conftest import (
@@ -265,7 +265,8 @@ async def test_unknown_product_and_missing_account(panel: Panel) -> None:
     ("kind", "fields"),
     [
         ("search", {"term": "  "}),
-        ("list/update", {"product_id": "s1", "quantity": 0}),
+        ("list/update", {"product_id": "s1", "quantity": -1}),
+        ("list/update", {"product_id": "s1", "variants": {"s5": -1}}),
         ("cart/change", {"product_id": "s1", "change": 0}),
         (
             "equivalent/choose",
@@ -446,28 +447,49 @@ async def test_variants_of_a_usual_product(panel: Panel) -> None:
     assert [one["id"] for one in item["variants"]] == ["s5"]
     assert item["formats"] == []
 
-    # Chosen for good: the usual product becomes a variant in its turn.
-    assert (await panel.send("variant/choose", product_id="s1", other_id="s5"))[
+    assert item["variants"][0]["quantity"] == 0
+
+    # Two of the variant along with the product, then the variant alone.
+    assert (await panel.send("list/update", product_id="s1", variants={"s5": 2}))[
         "success"
     ]
+    await panel.send("list/update", product_id="s1", quantity=0)
     item = panel.states()[-1]["items"][0]
-    assert (item["product_id"], item["name"], item["quantity"]) == ("s5", "Café", 1)
-    assert [one["id"] for one in item["variants"]] == ["s1"]
+    assert (item["product_id"], item["quantity"], item["selected"]) == ("s1", 0, True)
+    assert item["variants"][0]["quantity"] == 2
     usual = account.items[0]
     assert UsualProduct.from_dict(usual.as_dict()) == usual
+    assert account.ticked() == [CartLine("s5", "Café", 2)]
 
-    # Out of stock: a variant before a substitute.
-    await panel.send("substitute/add", product_id="s5", other_id="s2")
-    account._products["s5"] = replace(account._products["s5"], available=False)
-    account._products["s1"] = replace(account._products["s1"], available=True)
+    # The last one taken off unticks the item, its numbers kept.
+    await panel.send("list/update", product_id="s1", variants={"s5": 0})
+    item = panel.states()[-1]["items"][0]
+    assert (item["selected"], item["variants"][0]["quantity"]) == (False, 2)
+    await panel.send("list/update", product_id="s1", selected=True, quantity=1)
+    assert account.ticked() == [CartLine("s1", "Café", 1), CartLine("s5", "Café", 2)]
+
+    # Out of stock: a variant before a substitute, for the item's own product.
+    await panel.send("substitute/add", product_id="s1", other_id="s2")
+    account._products["s1"] = replace(account._products["s1"], available=False)
+    account._products["s5"] = replace(account._products["s5"], available=True)
     account._list_changed()
-    proposal = panel.states()[-1]["items"][0]["proposal"]
-    assert (proposal["product"]["id"], proposal["chosen"]) == ("s1", True)
+    item = panel.states()[-1]["items"][0]
+    assert item["out_of_stock"]
+    assert (item["proposal"]["product"]["id"], item["proposal"]["chosen"]) == (
+        "s5",
+        True,
+    )
+    # Only the variants are taken: nothing to replace.
+    await panel.send("list/update", product_id="s1", quantity=0)
+    item = panel.states()[-1]["items"][0]
+    assert (item["out_of_stock"], item["proposal"]) == (False, None)
 
-    await panel.send("variant/remove", product_id="s5", other_id="s1")
-    assert panel.states()[-1]["items"][0]["variants"] == []
-    failed = await panel.send("variant/choose", product_id="s5", other_id="s1")
-    assert not failed["success"]
+    # Taken off the variants, its number goes back to the product.
+    await panel.send("variant/remove", product_id="s1", other_id="s5")
+    item = panel.states()[-1]["items"][0]
+    assert (item["variants"], item["quantity"]) == ([], 2)
+    failed = await panel.send("list/update", product_id="s1", variants={"s5": 1})
+    assert failed["error"]["code"] == "unknown_product"
 
 
 async def test_no_switch_in_a_shop_that_is_not_french(

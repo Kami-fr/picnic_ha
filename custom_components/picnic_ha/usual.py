@@ -52,13 +52,24 @@ class Substitute:
 
 
 @dataclass
+class Variant(Substitute):
+    """Another product as good as an item's own, and how many of it are taken.
+
+    At 0 it is not taken this time; several can be taken at once.
+    """
+
+    quantity: int = 0
+
+
+@dataclass
 class UsualProduct:
     """A product the household buys regularly.
 
     `name` is the household's, `product_name` is Picnic's. Unticking a product
-    keeps its quantity for the next time. `substitutes` are in the order to try them.
-    `variants` are as good as the product itself (another size, another flavour):
-    one of them is chosen instead of it, for good, until another one is.
+    keeps its quantities for the next time. `substitutes` are in the order to try
+    them. `variants` are as good as the product itself (another size, another
+    flavour), each with its own number, taken along with it or instead of it: the
+    product's `quantity` may then be 0, never all of them while it is ticked.
     """
 
     product_id: str
@@ -74,14 +85,36 @@ class UsualProduct:
     refused: list[str] = field(default_factory=list)
     swap: Swap | None = None
     substitutes: list[Substitute] = field(default_factory=list)
-    variants: list[Substitute] = field(default_factory=list)
+    variants: list[Variant] = field(default_factory=list)
 
-    def line(self) -> CartLine:
-        """Return what to put in the cart for it this time."""
+    @property
+    def own_quantity(self) -> int:
+        """Return how many of its own product, or of its stand-in, it takes."""
 
-        if self.swap is not None:
-            return CartLine(self.swap.product_id, self.name, self.swap.quantity)
-        return CartLine(self.product_id, self.name, self.quantity)
+        return self.swap.quantity if self.swap is not None else self.quantity
+
+    @property
+    def total(self) -> int:
+        """Return how many products it takes, all choices together."""
+
+        return self.own_quantity + sum(variant.quantity for variant in self.variants)
+
+    def lines(self) -> list[CartLine]:
+        """Return what to put in the cart for it this time, a line per product."""
+
+        own = self.swap.product_id if self.swap is not None else self.product_id
+        counts: dict[str, int] = {}
+        for product_id, quantity in (
+            (own, self.own_quantity),
+            *((variant.product_id, variant.quantity) for variant in self.variants),
+        ):
+            if quantity > 0:
+                # A stand-in can be one of the variants: one line holds both.
+                counts[product_id] = counts.get(product_id, 0) + quantity
+        return [
+            CartLine(product_id, self.name, quantity)
+            for product_id, quantity in counts.items()
+        ]
 
     def as_dict(self) -> dict[str, Any]:
         """Return what the storage keeps."""
@@ -101,8 +134,9 @@ class UsualProduct:
                     Substitute(**substitute)
                     for substitute in data.get("substitutes", ())
                 ],
+                # Kept before several could be taken: at 0, not taken.
                 "variants": [
-                    Substitute(**variant) for variant in data.get("variants", ())
+                    Variant(**variant) for variant in data.get("variants", ())
                 ],
             }
         )

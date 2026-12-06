@@ -28,7 +28,15 @@ from .diet import COUNTRIES, is_doubtful, kind_of, kind_of_name
 from .equivalents import Equivalent, best_equivalent, closest, compare
 from .hiding import Hiding
 from .models import Aisle, Cart, Place, Product, ProductSheet
-from .usual import CartLine, FillResult, Substitute, Swap, UsualProduct, fill_cart
+from .usual import (
+    CartLine,
+    FillResult,
+    Substitute,
+    Swap,
+    UsualProduct,
+    Variant,
+    fill_cart,
+)
 
 if TYPE_CHECKING:
     from . import PicnicHaConfigEntry
@@ -349,7 +357,12 @@ class Account:
         """Return the cheaper product worth proposing for a usual one."""
 
         usual = self._products.get(item.product_id)
-        if usual is None or item.swap is not None or usual.available is False:
+        if (
+            usual is None
+            or item.swap is not None
+            or usual.available is False
+            or not item.quantity
+        ):
             return None
         return best_equivalent(
             usual,
@@ -524,11 +537,12 @@ class Account:
                 self._keep_neighbours(products, item)
 
     def _known_of(self, item: UsualProduct) -> list[Product]:
-        """Return what is known of a product, its swap and its substitutes."""
+        """Return what is known of a product, its swap, variants and substitutes."""
 
         known = (
             self.product(item.product_id),
             self.product(item.swap.product_id) if item.swap else None,
+            *map(self.substitute_product, item.variants),
             *map(self.substitute_product, item.substitutes),
         )
         return [product for product in known if product is not None]
@@ -566,6 +580,9 @@ class Account:
             with _skipped_if_refused(f"the stock of {item.name}"):
                 if item.swap is not None:
                     await self._async_is_available(products, item.swap.product_id)
+                for variant in item.variants:
+                    if variant.quantity:
+                        await self._async_is_available(products, variant.product_id)
                 if await self._async_is_available(products, item.product_id) is False:
                     await self._async_look_for_another(products, item)
 
@@ -624,9 +641,14 @@ class Account:
         await self._async_save_catalogue()
 
     def is_out_of_stock(self, item: UsualProduct) -> bool:
-        """Return whether what an item puts in the cart is out of stock."""
+        """Return whether its own product, or its stand-in, is taken and out of stock.
 
-        product = self.product(item.line().product_id)
+        Its variants are told apart one by one, by what is known of each.
+        """
+
+        if not item.own_quantity:
+            return False
+        product = self.product(item.swap.product_id if item.swap else item.product_id)
         return product is not None and product.available is False
 
     def proposal(self, item: UsualProduct) -> Proposal | None:
@@ -758,7 +780,7 @@ class Account:
             return
         self._products.setdefault(other_id, other)
         item.variants.append(
-            Substitute(
+            Variant(
                 other_id, other.name or other_id, other.unit_quantity, other.image_id
             )
         )
@@ -766,53 +788,21 @@ class Account:
 
     @callback
     def async_remove_variant(self, product_id: str, other_id: str) -> None:
-        """Take a product off the variants of an item."""
+        """Take a product off the variants of an item.
 
-        item = self.item(product_id)
-        item.variants = [
-            variant for variant in item.variants if variant.product_id != other_id
-        ]
-        self._list_changed()
-
-    @callback
-    def async_choose_variant(self, product_id: str, other_id: str) -> None:
-        """Buy a variant instead of the product, until another one is chosen.
-
-        The product becomes a variant in its turn; the name at home, the number and
-        the place in the list stay.
+        Were it the only one taken, its number goes back to the item's own product.
         """
 
         item = self.item(product_id)
-        chosen = next(
-            (variant for variant in item.variants if variant.product_id == other_id),
-            None,
-        )
-        if chosen is None:
-            raise UnknownProductError(other_id)
-        usual = self.product(item.product_id)
-        before = Substitute(
-            item.product_id,
-            (usual.name if usual else None) or item.product_name or item.name,
-            item.unit_quantity,
-            item.image_id,
-        )
-        other = self.product(other_id)
-        item.product_id = other_id
-        item.product_name = (other.name if other else None) or chosen.name
-        item.unit_quantity = other.unit_quantity if other else chosen.unit_quantity
-        item.image_id = other.image_id if other else chosen.image_id
-        item.swap = None
+        removed = [
+            variant for variant in item.variants if variant.product_id == other_id
+        ]
         item.variants = [
-            before if variant is chosen else variant for variant in item.variants
+            variant for variant in item.variants if variant.product_id != other_id
         ]
-        item.substitutes = [
-            substitute
-            for substitute in item.substitutes
-            if substitute.product_id != other_id
-        ]
+        if removed and not item.total:
+            item.quantity = removed[0].quantity or 1
         self._list_changed()
-        if other is None or other.available is None:
-            self._in_background(self._async_check(other_id), "stock")
 
     # What is in the products
 
@@ -1135,20 +1125,45 @@ class Account:
         name: str | None = None,
         quantity: int | None = None,
         selected: bool | None = None,
+        variants: dict[str, int] | None = None,
     ) -> None:
-        """Change a usual product; what is left out stays."""
+        """Change a usual product; what is left out stays.
+
+        `quantity` is the number of its own product (or of its stand-in), and
+        `variants` the number of some of its variants, by product id. Taking off
+        the last one taken unticks the item instead: its numbers stay for next time.
+        """
 
         item = self.item(product_id)
         if name is not None:
             item.name = name
-        if quantity is not None:
-            if item.swap is not None:
-                item.swap.quantity = quantity
-            else:
-                item.quantity = quantity
+        own = item.own_quantity if quantity is None else quantity
+        counts = {variant.product_id: variant.quantity for variant in item.variants}
+        for other_id, count in (variants or {}).items():
+            if other_id not in counts:
+                raise UnknownProductError(other_id)
+            counts[other_id] = count
+        if not own + sum(counts.values()):
+            item.selected = False
+            self._list_changed()
+            return
+        if item.swap is not None and not own:
+            # Not even the stand-in this time: the product is back, at 0.
+            item.swap = None
+            item.quantity = 0
+        elif item.swap is not None:
+            item.swap.quantity = own
+        else:
+            item.quantity = own
+        for variant in item.variants:
+            variant.quantity = counts[variant.product_id]
         if selected is not None:
             item.selected = selected
         self._list_changed()
+        for other_id, count in (variants or {}).items():
+            other = self.product(other_id)
+            if count and (other is None or other.available is None):
+                self._in_background(self._async_check(other_id), "stock")
 
     @callback
     def async_remove_item(self, product_id: str) -> None:
@@ -1251,7 +1266,7 @@ class Account:
     def ticked(self) -> list[CartLine]:
         """Return what the list puts in the cart this time."""
 
-        return [item.line() for item in self.items if item.selected]
+        return [line for item in self.items if item.selected for line in item.lines()]
 
     async def async_fill(self, wanted: Iterable[CartLine]) -> FillResult:
         """Bring the cart up to what is wanted, except what is out of stock."""

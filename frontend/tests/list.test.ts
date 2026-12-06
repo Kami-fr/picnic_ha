@@ -14,6 +14,10 @@ import {
   hiddenBy,
   joined,
   listTotal,
+  asking,
+  itemCount,
+  itemPrice,
+  mixLabel,
   kindOf,
   onPromotion,
   priceOf,
@@ -98,7 +102,10 @@ describe("the list", () => {
   it("leaves out what is out of stock", () => {
     const items = [
       item("milk", 109),
-      item("yogurt", 175, { out_of_stock: true }),
+      item("yogurt", 175, {
+        out_of_stock: true,
+        product: product("yogurt", 175, { available: false }),
+      }),
       item("eggs", 375, { selected: false }),
     ];
 
@@ -146,9 +153,7 @@ describe("what was just asked", () => {
     let items = [item("milk", 109, { quantity: 2 })];
 
     for (const change of [1, 1, 1, -1]) {
-      const asked = { selected: items[0].selected, quantity: items[0].quantity };
-
-      items = withAsked(items, new Map([["milk", { ...asked, ...stepped(items[0], change) }]]));
+      items = withAsked(items, new Map([["milk", asking(items[0], stepped(items[0], change))]]));
     }
 
     expect(items[0].quantity).toBe(4);
@@ -158,7 +163,7 @@ describe("what was just asked", () => {
     const swap = { quantity: 1, product: product("other", 342), for_stock: false };
     const [changed, untouched] = withAsked(
       [item("coffee", 429, { swap }), item("milk", 109)],
-      new Map([["coffee", { selected: true, quantity: 3 }]]),
+      new Map([["coffee", { selected: true, quantity: 3, variants: {} }]]),
     );
 
     expect([changed.quantity, changed.swap?.quantity]).toEqual([1, 3]);
@@ -170,6 +175,51 @@ describe("what was just asked", () => {
     expect(stepped(item("milk", 109, { quantity: 3, selected: false }), 1)).toEqual({
       selected: true,
     });
+  });
+
+  it("steps each variant on its own, down to 0, the item unticked at the last one", () => {
+    const big = { ...product("big", 849), quantity: 1 };
+    let cheese = item("small", 179, { quantity: 2, variants: [big] });
+
+    expect(stepped(cheese, 1, "big")).toEqual({ variants: { big: 2 } });
+    expect(stepped(cheese, -1, "big")).toEqual({ variants: { big: 0 } });
+    expect(stepped(cheese, -2)).toEqual({ quantity: 0 });
+
+    cheese = withAsked([cheese], new Map([["small", asking(cheese, { quantity: 0 })]]))[0];
+    expect([cheese.quantity, cheese.variants[0].quantity, itemCount(cheese)]).toEqual([0, 1, 1]);
+    expect(stepped(cheese, -1, "big")).toEqual({ selected: false });
+    expect(asking(cheese, { variants: { big: 3 } }).variants).toEqual({ big: 3 });
+  });
+});
+
+describe("several variants at once", () => {
+  const small = product("Emmental râpé", 179, { unit_quantity: "160 g", unit_price: 11.19 });
+  const size = (id: string, price: number, unit_quantity: string, unit_price: number) =>
+    product("Emmental râpé", price, { id, unit_quantity, unit_price });
+  const big = { ...size("big", 849, "750 g", 11.32), quantity: 1 };
+  const thin = { ...size("thin", 239, "3 x 70 g", 11.38), quantity: 0 };
+
+  it("names the mix, adds it up and counts it", () => {
+    const cheese = item("small", 179, { product: small, quantity: 2, variants: [big, thin] });
+
+    expect(mixLabel(cheese)).toBe("2 × 160 g, 1 × 750 g");
+    expect([itemCount(cheese), itemPrice(cheese)]).toEqual([3, 2 * 179 + 849]);
+    expect(listTotal([cheese])).toBe(2 * 179 + 849);
+  });
+
+  it("leaves out a variant out of stock, the rest still going in", () => {
+    const missing = { ...big, available: false };
+    const cheese = item("small", 179, { product: small, variants: [missing] });
+
+    expect([itemPrice(cheese), buyableItems([cheese]).length]).toEqual([179, 1]);
+    const only = item("small", 179, { product: small, quantity: 0, variants: [missing] });
+    expect(buyableItems([only])).toEqual([]);
+  });
+});
+
+describe("the per unit difference", () => {
+  it("writes it with a plus and its unit", () => {
+    expect(plain(fr.unitDifference(0.94, "kg"))).toBe("+0,94 €/kg");
   });
 });
 
@@ -403,12 +453,20 @@ describe("variants and sizes", () => {
 
   it("puts an item's choices the cheapest per unit first", () => {
     const usual = product("usual", 179, { unit_price: 11.19 });
-    const big = product("big", 849, { unit_price: 11.32 });
-    const promo = product("promo", 500, { unit_price: 9.5 });
+    const big = { ...product("big", 849, { unit_price: 11.32 }), quantity: 0 };
+    const promo = { ...product("promo", 500, { unit_price: 9.5 }), quantity: 2 };
 
     expect(
-      choices(item("usual", 179, { product: usual, variants: [big, promo] })).map((one) => one.id),
-    ).toEqual(["promo", "usual", "big"]);
+      choices(item("usual", 179, { product: usual, variants: [big, promo] })).map((one) => [
+        one.product.id,
+        one.quantity,
+        one.variant,
+      ]),
+    ).toEqual([
+      ["promo", 2, "promo"],
+      ["usual", 1, null],
+      ["big", 0, "big"],
+    ]);
   });
 });
 

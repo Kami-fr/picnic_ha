@@ -141,12 +141,12 @@ def _wanted(entry: PicnicHaConfigEntry, items: list[str] | None) -> list[CartLin
             raise _refusal("no_usual_products")
         return ticked
     # Asked for by name, a product goes in whether or not it is ticked.
-    by_name = {item.name.casefold(): item.line() for item in account.items}
+    by_name = {item.name.casefold(): item.lines() for item in account.items}
     wanted = []
     unknown = []
     for item in items:
-        if (line := by_name.get(item.casefold())) is not None:
-            wanted.append(line)
+        if (lines := by_name.get(item.casefold())) is not None:
+            wanted.extend(lines)
         elif _PRODUCT_ID.fullmatch(item):
             wanted.append(CartLine(product_id=item, name=item, quantity=1))
         else:

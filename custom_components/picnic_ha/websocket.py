@@ -38,6 +38,8 @@ MAX_HIDDEN = 200
 
 _ID = vol.All(str, vol.Length(min=1))
 _QUANTITY = vol.All(int, vol.Range(min=1, max=MAX_QUANTITY))
+#: A number of one of an item's choices: at 0, it is not taken.
+_COUNT = vol.All(int, vol.Range(min=0, max=MAX_QUANTITY))
 _TEXT = vol.All(str, vol.Strip, vol.Length(min=1, max=100))
 _CHANGE = vol.All(int, vol.Range(min=-MAX_QUANTITY, max=MAX_QUANTITY), vol.NotIn([0]))
 
@@ -158,6 +160,7 @@ async def _update(account: Account, message: Message) -> None:
         name=message.get("name"),
         quantity=message.get("quantity"),
         selected=message.get("selected"),
+        variants=message.get("variants"),
     )
 
 
@@ -200,10 +203,6 @@ async def _add_variant(account: Account, message: Message) -> None:
 
 async def _remove_variant(account: Account, message: Message) -> None:
     account.async_remove_variant(message["product_id"], message["other_id"])
-
-
-async def _choose_variant(account: Account, message: Message) -> None:
-    account.async_choose_variant(message["product_id"], message["other_id"])
 
 
 async def _vegetarian(account: Account, message: Message) -> None:
@@ -254,8 +253,9 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
         {
             **_PRODUCT,
             vol.Optional("name"): _TEXT,
-            vol.Optional("quantity"): _QUANTITY,
+            vol.Optional("quantity"): _COUNT,
             vol.Optional("selected"): bool,
+            vol.Optional("variants"): vol.All({_ID: _COUNT}, vol.Length(max=50)),
         },
         _update,
     ),
@@ -275,7 +275,6 @@ _COMMANDS: dict[str, tuple[dict[Any, Any], Work]] = {
     "substitute/take": (_PAIR, _take_substitute),
     "variant/add": (_PAIR, _add_variant),
     "variant/remove": (_PAIR, _remove_variant),
-    "variant/choose": (_PAIR, _choose_variant),
     "vegetarian": ({vol.Required("vegetarian"): bool}, _vegetarian),
     "hiding": (
         {
@@ -434,7 +433,10 @@ def _item(account: Account, item: UsualProduct) -> Message:
             for substitute in item.substitutes
         ],
         "variants": [
-            describe(account, account.substitute_product(variant))
+            {
+                **describe(account, account.substitute_product(variant)),
+                "quantity": variant.quantity,
+            }
             for variant in item.variants
         ],
         "formats": [describe(account, product) for product in account.formats(item)],

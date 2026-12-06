@@ -31,6 +31,11 @@ export class Formatter {
       : `${this.euros.format(product.unit_price)}/${product.unit}`;
   }
 
+  /** "+0,94 €/kg": how much dearer per unit. */
+  public unitDifference(euros: number, unit: string): string {
+    return `+${this.euros.format(euros)}/${unit}`;
+  }
+
   /** "−0,87 €", with a real minus sign. */
   public less(cents: number): string {
     return `−${this.money(Math.abs(cents))}`;

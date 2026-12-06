@@ -18,8 +18,8 @@ import {
   listTotal,
   selectedItems,
   selectedSlot,
-  taken,
   withAsked,
+  asking,
   type Asked,
 } from "./services/list";
 import { counted, errorText, localizer, type Localizer } from "./services/localize";
@@ -400,7 +400,7 @@ export class PicnicHaPanel extends LitElement {
 
   private change = async (item: Item, changes: Partial<Asked>): Promise<void> => {
     const id = item.product_id;
-    const asked = { selected: item.selected, quantity: taken(item).quantity, ...changes };
+    const asked = asking(item, changes);
 
     this.asked = new Map(this.asked).set(id, asked);
 

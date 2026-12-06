@@ -10,6 +10,7 @@ from custom_components.picnic_ha.usual import (
     Substitute,
     Swap,
     UsualProduct,
+    Variant,
     fill_cart,
 )
 
@@ -84,14 +85,48 @@ async def test_a_product_named_twice_counts_once() -> None:
 def test_a_usual_product_survives_the_storage() -> None:
     item = UsualProduct("s1", "Milk", 2, False, refused=["s9"], swap=Swap("s2", "X", 1))
     item.substitutes.append(Substitute("s3", "Y"))
+    item.variants.append(Variant("s4", "Z", "1 L", quantity=2))
 
     assert UsualProduct.from_dict(item.as_dict()) == item
     assert UsualProduct.from_dict({"product_id": "s1", "name": "Milk"}).swap is None
+    # Kept before several could be taken: not taken.
+    old = UsualProduct.from_dict(
+        {
+            "product_id": "s1",
+            "name": "Milk",
+            "variants": [{"product_id": "s4", "name": "Z"}],
+        }
+    )
+    assert old.variants == [Variant("s4", "Z")]
+    assert old.lines() == [CartLine("s1", "Milk", 1)]
 
 
 def test_a_swap_goes_in_the_cart_under_the_name_at_home() -> None:
     item = UsualProduct("s1", "Milk", 2)
-    assert item.line() == CartLine("s1", "Milk", 2)
+    assert item.lines() == [CartLine("s1", "Milk", 2)]
 
     item.swap = Swap("s2", "Cheap milk", 3)
-    assert item.line() == CartLine("s2", "Milk", 3)
+    assert item.lines() == [CartLine("s2", "Milk", 3)]
+
+
+def test_several_variants_go_in_the_cart_each_with_its_number() -> None:
+    item = UsualProduct("s1", "Emmental", 0)
+    item.variants = [Variant("s2", "Big", quantity=1), Variant("s3", "Small")]
+    assert item.lines() == [CartLine("s2", "Emmental", 1)]
+    assert item.total == 1
+
+    item.quantity = 2
+    item.variants[1].quantity = 3
+    assert item.lines() == [
+        CartLine("s1", "Emmental", 2),
+        CartLine("s2", "Emmental", 1),
+        CartLine("s3", "Emmental", 3),
+    ]
+    assert item.total == 6
+
+    # A stand-in that is one of the variants: one line for both.
+    item.swap = Swap("s2", "Big", 2)
+    assert item.lines() == [
+        CartLine("s2", "Emmental", 3),
+        CartLine("s3", "Emmental", 3),
+    ]

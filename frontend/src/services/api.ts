@@ -55,7 +55,12 @@ export class PicnicApi {
 
   public update = (
     product_id: string,
-    changes: { name?: string; quantity?: number; selected?: boolean },
+    changes: {
+      name?: string;
+      quantity?: number;
+      selected?: boolean;
+      variants?: Record<string, number>;
+    },
   ) => this.send<void>("list/update", { product_id, ...changes });
 
   public choose = (product_id: string, equivalent_id: string, choice: Choice) =>
@@ -81,10 +86,6 @@ export class PicnicApi {
 
   public removeVariant = (product_id: string, other_id: string) =>
     this.send<void>("variant/remove", { product_id, other_id });
-
-  /** Bought instead of the product from now on; the product becomes a variant. */
-  public chooseVariant = (product_id: string, other_id: string) =>
-    this.send<void>("variant/choose", { product_id, other_id });
 
   public changeCart = (product_id: string, change: number) =>
     this.send<void>("cart/change", { product_id, change });
